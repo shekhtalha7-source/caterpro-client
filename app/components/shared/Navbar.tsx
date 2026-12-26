@@ -203,7 +203,7 @@ export default function Navbar({
   const roleLinks = {
     customer: [
       { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { name: "My Bookings", href: "/bookings", icon: CalendarDays },
+      { name: "My Bookings", href: "/customer/bookings", icon: CalendarDays },
     ],
 
     cateringManager: [
@@ -283,17 +283,17 @@ export default function Navbar({
       ? [
           {
             name: "My Bookings",
-            href: "/bookings",
+            href: "/customer/bookings",
             icon: CalendarDays,
           },
           {
             name: "My Favorites",
-            href: "/favorites",
+            href: "/customer/favorites",
             icon: Heart,
           },
           {
             name: "My Payments",
-            href: "/payments",
+            href: "/customer/payments",
             icon: CreditCard,
           },
         ]
@@ -301,7 +301,7 @@ export default function Navbar({
 
     {
       name: "Settings",
-      href: "/settings",
+      href: "/customer/settings",
       icon: Settings,
     },
   ];

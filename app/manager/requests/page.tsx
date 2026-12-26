@@ -241,7 +241,7 @@ export default function ManagerRequestsPage() {
             </h2>
 
             <p className="mt-2 text-gray-500">
-              You don have any booking requests yet.
+              You don not have any booking requests yet.
             </p>
           </div>
         )}

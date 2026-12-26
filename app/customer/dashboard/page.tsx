@@ -370,7 +370,7 @@ export default function CustomerDashboardPage() {
             Quick Actions
           </h2>
 
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
 
             <div className="rounded-2xl border border-[#D9B76E]/20 bg-[#0D2920] p-7">
 
@@ -412,7 +412,25 @@ export default function CustomerDashboardPage() {
 
           </div>
         </section>
+{/* NEW: My Payments */}
+<div className="rounded-2xl border border-[#D9B76E]/20 bg-[#0D2920] p-7">
 
+  <h3 className="text-xl font-bold">
+    My Payments
+  </h3>
+
+  <p className="mt-3 text-sm leading-6 text-gray-400">
+    View your payment history and securely pay for completed bookings through Stripe.
+  </p>
+
+  <Link
+    href="/customer/payments"
+    className="mt-6 inline-block rounded-lg border border-[#D9B76E] px-5 py-3 font-semibold text-[#D9B76E] hover:bg-[#D9B76E]/10"
+  >
+    View Payments
+  </Link>
+
+</div>
         {/* Account Information */}
         <section className="mt-12 rounded-2xl border border-white/10 bg-[#0D2920] p-7">
 

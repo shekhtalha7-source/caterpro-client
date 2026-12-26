@@ -2,11 +2,34 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
 
 type RegistrationRole = "customer" | "cateringManager" | "admin";
 
+// CHECK: আপনার login API-এর response অনুযায়ী
+type LoginResponse = {
+  data: {
+    accessToken: string;
+    user: { role: RegistrationRole };
+  };
+};
+
+// CHECK: আপনার dashboard route অনুযায়ী
+const dashboardByRole: Record<RegistrationRole, string> = {
+  customer: "/dashboard/customer",
+  cateringManager: "/dashboard/manager",
+  admin: "/dashboard/admin",
+};
+
+const inputClass =
+  "w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]";
+
+const labelClass = "mb-2 block text-sm font-medium";
+
 export default function RegisterPage() {
+  const router = useRouter();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,10 +41,8 @@ export default function RegisterPage() {
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // UPDATED: Registration now uses the custom backend API.
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-
     setError("");
     setSuccess("");
 
@@ -42,57 +63,55 @@ export default function RegisterPage() {
 
     setLoading(true);
 
+    const account = { name: name.trim(), email: email.trim(), password };
+
     try {
-      // UPDATED: Admin uses a separate protected registration endpoint.
-      const endpoint =
-        role === "admin" ? "/auth/register-admin" : "/auth/register";
-
-      // UPDATED: Match backend request fields.
-      const body =
-        role === "admin"
-          ? {
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              adminCode: adminCode.trim(),
-            }
-          : {
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              role,
-            };
-
-      // UPDATED: Registration does not create a frontend JWT session.
-      await apiRequest<unknown>(endpoint, {
-        method: "POST",
-        body,
-      });
-
-      if (role === "customer") {
-        setSuccess("Customer account created successfully. Please sign in.");
-      } else if (role === "cateringManager") {
-        setSuccess(
-          "Catering Manager account created. Please wait for Admin approval before signing in."
-        );
-      } else {
-        setSuccess("Admin account created successfully. Please sign in.");
-      }
-
-      setName("");
-      setEmail("");
-      setPassword("");
-      setConfirmPassword("");
-      setAdminCode("");
-      setRole("customer");
+      await apiRequest<unknown>(
+        role === "admin" ? "/auth/register-admin" : "/auth/register",
+        {
+          method: "POST",
+          body:
+            role === "admin"
+              ? { ...account, adminCode: adminCode.trim() }
+              : { ...account, role },
+        }
+      );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Registration failed. Please try again."
       );
-    } finally {
       setLoading(false);
+      return;
+    }
+
+    if (role === "cateringManager") {
+      setSuccess(
+        "Catering Manager account created. Please wait for Admin approval before signing in."
+      );
+      setName("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      setRole("customer");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const result = await apiRequest<LoginResponse>("/auth/login", {
+        method: "POST",
+        body: { email: account.email, password },
+      });
+
+      // CHECK: login page যেভাবে token রাখে, এখানেও সেভাবে রাখুন
+      localStorage.setItem("accessToken", result.data.accessToken);
+
+      router.replace(dashboardByRole[result.data.user.role]);
+    } catch {
+      // Account তৈরি হয়েছে, শুধু auto login হয়নি
+      router.replace("/login");
     }
   };
 
@@ -117,10 +136,7 @@ export default function RegisterPage() {
 
           <form onSubmit={handleRegister} className="space-y-5">
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Full Name
-              </label>
-
+              <label className={labelClass}>Full Name</label>
               <input
                 type="text"
                 value={name}
@@ -128,36 +144,28 @@ export default function RegisterPage() {
                 placeholder="Enter your full name"
                 required
                 maxLength={100}
-                className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Email Address
-              </label>
-
+              <label className={labelClass}>Email Address</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Enter your email"
                 required
-                className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Register As
-              </label>
-
+              <label className={labelClass}>Register As</label>
               <select
                 value={role}
-                onChange={(e) =>
-                  setRole(e.target.value as RegistrationRole)
-                }
-                className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                onChange={(e) => setRole(e.target.value as RegistrationRole)}
+                className={inputClass}
               >
                 <option value="customer">Customer</option>
                 <option value="cateringManager">Catering Manager</option>
@@ -167,26 +175,20 @@ export default function RegisterPage() {
 
             {role === "admin" && (
               <div>
-                <label className="mb-2 block text-sm font-medium">
-                  Admin Signup Code
-                </label>
-
+                <label className={labelClass}>Admin Signup Code</label>
                 <input
                   type="password"
                   value={adminCode}
                   onChange={(e) => setAdminCode(e.target.value)}
                   placeholder="Enter admin signup code"
                   required
-                  className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                  className={inputClass}
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Password
-              </label>
-
+              <label className={labelClass}>Password</label>
               <input
                 type="password"
                 value={password}
@@ -195,22 +197,19 @@ export default function RegisterPage() {
                 required
                 minLength={8}
                 maxLength={100}
-                className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium">
-                Confirm Password
-              </label>
-
+              <label className={labelClass}>Confirm Password</label>
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Confirm your password"
                 required
-                className="w-full rounded-lg border border-[#C9A45C]/30 bg-[#071C16] px-4 py-3 text-white outline-none focus:border-[#D6B56D]"
+                className={inputClass}
               />
             </div>
 
