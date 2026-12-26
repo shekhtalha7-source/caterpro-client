@@ -1,30 +1,37 @@
-import { Geist, Geist_Mono } from "next/font/google"
 
-import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
-import { cn } from "@/lib/utils";
+import type { Metadata } from "next";
+import { Toaster } from "@/components/ui/toast";
+import "./globals.css";
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'})
+import Navbar from "./components/shared/Navbar";
+import Footer from "./components/shared/Footer";
 
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-})
+// NEW: Import AuthProvider
+import { AuthProvider } from "./context/AuthContext";
+
+export const metadata: Metadata = {
+  title: "CaterPro | Catering Services & Event Booking",
+  description:
+    "Discover catering services, explore packages, and manage your event bookings with CaterPro.",
+};
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, "font-sans", geist.variable)}
-    >
-      <body>
-        <ThemeProvider>{children}</ThemeProvider>
+    <html lang="en">
+      <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900 antialiased">
+        {/* NEW: Global authentication provider */}
+        <AuthProvider>
+          <Navbar />
+
+          <main className="flex-1">{children}</main>
+
+          <Footer />
+
+          <Toaster />
+        </AuthProvider>
       </body>
     </html>
-  )
+  );
 }
