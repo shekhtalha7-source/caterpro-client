@@ -6,16 +6,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
 import { apiRequest } from "@/lib/api";
 
-// User roles
 export type UserRole = "admin" | "cateringManager" | "customer";
 
-// User information
 export interface AuthUser {
   _id?: string;
   id?: string;
@@ -28,7 +27,6 @@ export interface AuthUser {
   isActive?: boolean;
 }
 
-// Context structure
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
@@ -37,72 +35,64 @@ interface AuthContextType {
   logout: () => Promise<void>;
 }
 
-// Create context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Fetch current user without directly updating state
 async function fetchCurrentUser(): Promise<AuthUser> {
-  const response = await apiRequest<
-    AuthUser | { user: AuthUser }
-  >("/auth/me");
+  const response = await apiRequest<AuthUser | { user: AuthUser }>(
+    "/auth/me"
+  );
 
-  // Support both response formats
   return "user" in response ? response.user : response;
 }
 
-// Auth Provider
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Load user when needed
+  // Prevent older requests from overwriting newer authentication state.
+  const requestId = useRef(0);
+
   const refreshUser = useCallback(async () => {
+    const currentRequestId = ++requestId.current;
+
     setLoading(true);
 
     try {
       const currentUser = await fetchCurrentUser();
-      setUser(currentUser);
+
+      if (currentRequestId === requestId.current) {
+        setUser(currentUser);
+      }
     } catch (error) {
-      console.error("Failed to load current user:", error);
-      setUser(null);
+      if (currentRequestId === requestId.current) {
+        console.error("Failed to load current user:", error);
+        setUser(null);
+      }
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestId.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  // UPDATED: Initial user loading without synchronous effect update
-  useEffect(() => {
-    let isMounted = true;
+ useEffect(() => {
+  let isMounted = true;
 
-    const loadUser = async () => {
-      try {
-        const currentUser = await fetchCurrentUser();
+  const loadUser = async () => {
+    if (!isMounted) return;
+    await refreshUser();
+  };
 
-        if (isMounted) {
-          setUser(currentUser);
-        }
-      } catch (error) {
-        console.error("Failed to load current user:", error);
+  loadUser();
 
-        if (isMounted) {
-          setUser(null);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void loadUser();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  // Logout
+  return () => {
+    isMounted = false;
+  };
+}, [refreshUser]);
   const logout = async () => {
+    // Invalidate any pending /auth/me request.
+    requestId.current++;
+
     try {
       await apiRequest("/auth/logout", {
         method: "POST",
@@ -111,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error("Logout request failed:", error);
     } finally {
       setUser(null);
+      setLoading(false);
     }
   };
 
@@ -129,7 +120,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// Custom hook
 export function useAuth() {
   const context = useContext(AuthContext);
 
