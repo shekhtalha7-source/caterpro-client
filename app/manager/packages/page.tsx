@@ -3,9 +3,29 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Loader2, X } from "lucide-react";
 
 import { useAuth } from "@/app/context/AuthContext";
 import { apiRequest } from "@/lib/api";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 // Package menu item type
 interface MenuItem {
@@ -71,6 +91,8 @@ export default function ManagerPackagesPage() {
 
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [packageToDelete, setPackageToDelete] =
+    useState<CateringPackage | null>(null);
 
   const [form, setForm] = useState<PackageForm>(initialForm);
 
@@ -152,8 +174,9 @@ export default function ManagerPackagesPage() {
     setShowForm(true);
   };
 
-  // Open edit form
+  // Open edit dialog
   const handleEdit = (item: CateringPackage) => {
+    setShowForm(false);
     setEditingPackage(item);
 
     setForm({
@@ -174,7 +197,15 @@ export default function ManagerPackagesPage() {
 
     setError("");
     setSuccess("");
-    setShowForm(true);
+  };
+
+  // Close edit dialog without saving
+  const handleCloseEditDialog = () => {
+    if (saving) return;
+
+    setEditingPackage(null);
+    setForm(initialForm);
+    setError("");
   };
 
   // Update form fields
@@ -322,30 +353,35 @@ export default function ManagerPackagesPage() {
     }
   };
 
-  // UPDATED: Delete package (soft delete in backend)
-  const handleDelete = async (item: CateringPackage) => {
+  // UPDATED: Open delete confirmation dialog
+  const handleDelete = (item: CateringPackage) => {
     if (actionLoading) return;
 
-    const confirmed = window.confirm(
-      `Are you sure you want to make "${item.name}" unavailable?`
-    );
+    setPackageToDelete(item);
+  };
 
-    if (!confirmed) return;
+  // UPDATED: Confirm and execute package soft delete in backend
+  const confirmDelete = async () => {
+    if (!packageToDelete || actionLoading) return;
+
+    const targetPackage = packageToDelete;
 
     try {
-      setActionLoading(item.slug);
+      setActionLoading(targetPackage.slug);
       setError("");
       setSuccess("");
 
       await apiRequest(
-        `/packages/${encodeURIComponent(item.slug)}`,
+        `/packages/${encodeURIComponent(targetPackage.slug)}`,
         { method: "DELETE" }
       );
 
+      setPackageToDelete(null);
       setSuccess("Package marked as unavailable successfully.");
 
       await loadData();
     } catch (err) {
+      setPackageToDelete(null);
       setError(
         err instanceof Error ? err.message : "Failed to delete package"
       );
@@ -404,6 +440,9 @@ export default function ManagerPackagesPage() {
     (item) => !item.isAvailable
   );
 
+  const isDeleting =
+    packageToDelete !== null && actionLoading === packageToDelete.slug;
+
   return (
     <main className="min-h-screen bg-[#071C16] text-white">
 
@@ -458,7 +497,7 @@ export default function ManagerPackagesPage() {
         </div>
 
         {/* Messages */}
-        {error && (
+        {error && !editingPackage && (
           <div className="mt-6 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
             {error}
           </div>
@@ -496,8 +535,8 @@ export default function ManagerPackagesPage() {
 
         </div>
 
-        {/* Create/Edit Form */}
-        {showForm && (
+        {/* Create Form */}
+        {showForm && !editingPackage && (
           <section className="mt-10 rounded-2xl border border-[#D9B76E]/30 bg-[#0D2920] p-6 sm:p-8">
 
             <div className="mb-7 flex items-center justify-between gap-4">
@@ -903,6 +942,352 @@ export default function ManagerPackagesPage() {
         </section>
 
       </section>
+
+      {/* Edit Package Dialog */}
+      <Dialog
+        open={editingPackage !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            handleCloseEditDialog();
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="flex max-h-[90vh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border border-[#D9B76E]/30 bg-[#0D2920] p-0 text-white shadow-2xl ring-0 sm:max-w-2xl"
+        >
+          <DialogHeader className="shrink-0 flex-row items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6 sm:py-5">
+            <div className="space-y-1">
+              <DialogTitle className="text-xl font-bold text-[#D9B76E] sm:text-2xl">
+                Edit Package
+              </DialogTitle>
+              <DialogDescription className="text-sm text-gray-400">
+                Update package details for{" "}
+                <span className="font-medium text-white">
+                  {editingPackage?.name}
+                </span>
+                .
+              </DialogDescription>
+            </div>
+
+            <DialogClose
+              disabled={saving}
+              aria-label="Close edit package dialog"
+              className="rounded-lg border border-white/10 p-2 text-gray-400 transition hover:border-[#D9B76E]/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-4 w-4" />
+            </DialogClose>
+          </DialogHeader>
+
+          <form
+            onSubmit={handleSubmit}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300"
+                >
+                  {error}
+                </div>
+              )}
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                {/* Package Name */}
+                <div>
+                  <label
+                    htmlFor="edit-package-name"
+                    className="mb-2 block text-sm font-medium text-gray-200"
+                  >
+                    Package Name
+                  </label>
+
+                  <input
+                    id="edit-package-name"
+                    type="text"
+                    value={form.name}
+                    onChange={(event) =>
+                      handleNameChange(event.target.value)
+                    }
+                    placeholder="Wedding Premium Package"
+                    required
+                    disabled={saving}
+                    className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+
+                {/* Package Slug */}
+                <div>
+                  <label
+                    htmlFor="edit-package-slug"
+                    className="mb-2 block text-sm font-medium text-gray-200"
+                  >
+                    Package Slug
+                  </label>
+
+                  <input
+                    id="edit-package-slug"
+                    type="text"
+                    value={form.slug}
+                    onChange={(event) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        slug: generateSlug(event.target.value),
+                      }))
+                    }
+                    placeholder="wedding-premium-package"
+                    required
+                    disabled={saving}
+                    className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+
+                {/* Category */}
+                <div>
+                  <label
+                    htmlFor="edit-package-category"
+                    className="mb-2 block text-sm font-medium text-gray-200"
+                  >
+                    Category
+                  </label>
+
+                  <select
+                    id="edit-package-category"
+                    value={form.categoryId}
+                    onChange={(event) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        categoryId: event.target.value,
+                      }))
+                    }
+                    required
+                    disabled={saving}
+                    className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="">Select Category</option>
+
+                    {categories.map((category) => (
+                      <option key={category._id} value={category._id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Price */}
+                <div>
+                  <label
+                    htmlFor="edit-package-price"
+                    className="mb-2 block text-sm font-medium text-gray-200"
+                  >
+                    Price Per Person
+                  </label>
+
+                  <input
+                    id="edit-package-price"
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={form.pricePerPerson}
+                    onChange={(event) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        pricePerPerson: event.target.value,
+                      }))
+                    }
+                    placeholder="500"
+                    required
+                    disabled={saving}
+                    className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label
+                  htmlFor="edit-package-description"
+                  className="mb-2 block text-sm font-medium text-gray-200"
+                >
+                  Package Description
+                </label>
+
+                <textarea
+                  id="edit-package-description"
+                  value={form.description}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      description: event.target.value,
+                    }))
+                  }
+                  placeholder="Describe your catering package..."
+                  rows={4}
+                  required
+                  disabled={saving}
+                  className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+              </div>
+
+              {/* Menu Items */}
+              <div>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-base font-semibold text-[#D9B76E] sm:text-lg">
+                    Menu Items
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={addMenuItem}
+                    disabled={saving}
+                    className="rounded-lg border border-[#D9B76E]/50 px-4 py-2 text-sm text-[#D9B76E] transition hover:bg-[#D9B76E]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    + Add Item
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {form.menuItems.map((item, index) => (
+                    <div
+                      key={index}
+                      className="grid gap-3 rounded-xl border border-white/10 bg-[#071C16] p-4 sm:grid-cols-[1fr_1fr_auto]"
+                    >
+                      <input
+                        type="text"
+                        aria-label={`Menu item ${index + 1} name`}
+                        value={item.name}
+                        onChange={(event) =>
+                          handleMenuChange(
+                            index,
+                            "name",
+                            event.target.value
+                          )
+                        }
+                        placeholder="Menu item name"
+                        disabled={saving}
+                        className="rounded-lg border border-white/10 bg-[#0D2920] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+
+                      <input
+                        type="text"
+                        aria-label={`Menu item ${index + 1} description`}
+                        value={item.description || ""}
+                        onChange={(event) =>
+                          handleMenuChange(
+                            index,
+                            "description",
+                            event.target.value
+                          )
+                        }
+                        placeholder="Short description (optional)"
+                        disabled={saving}
+                        className="rounded-lg border border-white/10 bg-[#0D2920] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => removeMenuItem(index)}
+                        disabled={saving || form.menuItems.length === 1}
+                        className="rounded-lg bg-red-500/10 px-4 py-2.5 text-sm text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Availability */}
+              <label
+                htmlFor="edit-package-available"
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-[#071C16] px-4 py-3"
+              >
+                <input
+                  id="edit-package-available"
+                  type="checkbox"
+                  checked={form.isAvailable}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      isAvailable: event.target.checked,
+                    }))
+                  }
+                  disabled={saving}
+                  className="h-4 w-4 accent-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+
+                <span className="text-sm text-gray-300">
+                  Make this package available to customers
+                </span>
+              </label>
+            </div>
+
+            <DialogFooter className="mx-0 mb-0 shrink-0 flex-col-reverse gap-3 rounded-b-2xl border-t border-white/10 bg-[#071C16]/80 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={handleCloseEditDialog}
+                disabled={saving}
+                className="rounded-lg border border-white/20 px-6 py-2.5 text-sm font-medium text-gray-300 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#D9B76E] px-6 py-2.5 text-sm font-semibold text-[#071C16] transition hover:bg-[#c7a45e] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving ? "Updating..." : "Update Package"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog
+        open={packageToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setPackageToDelete(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="border border-[#D9B76E]/30 bg-[#0D2920] text-white ring-0 data-[size=default]:sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-bold text-[#D9B76E]">
+              Delete Package?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm leading-6 text-gray-300">
+              Are you sure you want to make{" "}
+              <span className="font-semibold text-white">
+                &ldquo;{packageToDelete?.name}&rdquo;
+              </span>{" "}
+              unavailable? Customers will no longer be able to book this
+              package, and you can make it available again later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter className="border-t border-white/10 bg-[#071C16]/80">
+            <AlertDialogCancel
+              disabled={isDeleting}
+              className="border-white/20 bg-transparent text-gray-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+
+            <AlertDialogAction
+              onClick={() => void confirmDelete()}
+              disabled={isDeleting}
+              className="bg-red-500/90 text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
