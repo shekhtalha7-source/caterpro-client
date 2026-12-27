@@ -3,9 +3,29 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Loader2, X } from "lucide-react";
 
 import { useAuth } from "@/app/context/AuthContext";
 import { apiRequest } from "@/lib/api";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface MenuItem {
   name: string;
@@ -50,6 +70,7 @@ export default function ManagerMenusPage() {
   const [editingMenu, setEditingMenu] = useState<Menu | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [menuToDelete, setMenuToDelete] = useState<Menu | null>(null);
 
   const [form, setForm] = useState<MenuForm>(initialForm);
 
@@ -113,8 +134,9 @@ export default function ManagerMenusPage() {
     setShowForm(true);
   };
 
-  // Open edit form
+  // Open edit dialog
   const handleEdit = (menu: Menu) => {
+    setShowForm(false);
     setEditingMenu(menu);
     setForm({
       name: menu.name,
@@ -130,7 +152,15 @@ export default function ManagerMenusPage() {
     });
     setError("");
     setSuccess("");
-    setShowForm(true);
+  };
+
+  // Close edit dialog without saving
+  const handleCloseEditDialog = () => {
+    if (saving) return;
+
+    setEditingMenu(null);
+    setForm(initialForm);
+    setError("");
   };
 
   // Update a food item field
@@ -304,30 +334,37 @@ export default function ManagerMenusPage() {
     }
   };
 
-  // Delete a menu with confirmation
-  const handleDelete = async (menu: Menu) => {
+  // Open the delete confirmation dialog (no API request yet)
+  const handleDelete = (menu: Menu) => {
     if (actionLoading) return;
 
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${menu.name}"? This action cannot be undone.`
-    );
+    setError("");
+    setSuccess("");
+    setMenuToDelete(menu);
+  };
 
-    if (!confirmed) return;
+  // Confirm and delete the menu
+  const confirmDelete = async () => {
+    if (!menuToDelete || actionLoading) return;
+
+    const targetMenu = menuToDelete;
 
     try {
-      setActionLoading(menu._id);
+      setActionLoading(targetMenu._id);
       setError("");
       setSuccess("");
 
       await apiRequest<Menu>(
-        `/menus/${encodeURIComponent(menu._id)}`,
+        `/menus/${encodeURIComponent(targetMenu._id)}`,
         { method: "DELETE" }
       );
 
+      setMenuToDelete(null);
       setSuccess("Menu deleted successfully.");
 
       await loadMenus();
     } catch (err) {
+      // Keep the dialog open so the manager can see the failure
       setError(err instanceof Error ? err.message : "Failed to delete menu");
     } finally {
       setActionLoading(null);
@@ -345,6 +382,9 @@ export default function ManagerMenusPage() {
 
   const activeMenus = menus.filter((menu) => menu.isActive);
   const inactiveMenus = menus.filter((menu) => !menu.isActive);
+
+  const isDeleting =
+    menuToDelete !== null && actionLoading === menuToDelete._id;
 
   return (
     <main className="min-h-screen bg-[#071C16] text-white">
@@ -396,7 +436,7 @@ export default function ManagerMenusPage() {
         </div>
 
         {/* Status Messages */}
-        {error && (
+        {error && !editingMenu && !menuToDelete && (
           <div className="mt-6 rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
             {error}
           </div>
@@ -432,12 +472,12 @@ export default function ManagerMenusPage() {
           </div>
         </div>
 
-        {/* Create / Edit Form */}
-        {showForm && (
+        {/* Create Form */}
+        {showForm && !editingMenu && (
           <section className="mt-10 rounded-2xl border border-[#D9B76E]/30 bg-[#0D2920] p-6 sm:p-8">
             <div className="mb-7 flex items-center justify-between gap-4">
               <h2 className="text-2xl font-bold text-[#D9B76E]">
-                {editingMenu ? "Edit Menu" : "Create Menu"}
+                Create Menu
               </h2>
 
               <button
@@ -586,11 +626,7 @@ export default function ManagerMenusPage() {
                   disabled={saving}
                   className="rounded-lg bg-[#D9B76E] px-7 py-3 font-semibold text-[#071C16] hover:bg-[#c7a45e] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {saving
-                    ? "Saving..."
-                    : editingMenu
-                      ? "Update Menu"
-                      : "Create Menu"}
+                  {saving ? "Saving..." : "Create Menu"}
                 </button>
 
                 <button
@@ -739,6 +775,282 @@ export default function ManagerMenusPage() {
           )}
         </section>
       </section>
+
+      {/* Edit Menu Dialog */}
+      <Dialog
+        open={editingMenu !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            handleCloseEditDialog();
+          }
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="flex max-h-[90vh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border border-[#D9B76E]/30 bg-[#0D2920] p-0 text-white shadow-2xl ring-0 sm:max-w-2xl"
+        >
+          <DialogHeader className="shrink-0 flex-row items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6 sm:py-5">
+            <div className="space-y-1">
+              <DialogTitle className="text-xl font-bold text-[#D9B76E] sm:text-2xl">
+                Edit Menu
+              </DialogTitle>
+
+              <DialogDescription className="text-sm text-gray-400">
+                Update the details for{" "}
+                <span className="font-medium text-white">
+                  {editingMenu?.name}
+                </span>
+                .
+              </DialogDescription>
+            </div>
+
+            <DialogClose
+              disabled={saving}
+              aria-label="Close edit menu dialog"
+              className="rounded-lg border border-white/10 p-2 text-gray-400 transition hover:border-[#D9B76E]/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-4 w-4" />
+            </DialogClose>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300"
+                >
+                  {error}
+                </div>
+              )}
+
+              {/* Menu Name */}
+              <div>
+                <label
+                  htmlFor="edit-menu-name"
+                  className="mb-2 block text-sm font-medium text-gray-200"
+                >
+                  Menu Name
+                </label>
+
+                <input
+                  id="edit-menu-name"
+                  type="text"
+                  value={form.name}
+                  maxLength={100}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      name: event.target.value,
+                    }))
+                  }
+                  placeholder="Royal Wedding Feast Menu"
+                  required
+                  disabled={saving}
+                  className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+              </div>
+
+              {/* Menu Description */}
+              <div>
+                <label
+                  htmlFor="edit-menu-description"
+                  className="mb-2 block text-sm font-medium text-gray-200"
+                >
+                  Menu Description
+                </label>
+
+                <textarea
+                  id="edit-menu-description"
+                  value={form.description}
+                  maxLength={500}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      description: event.target.value,
+                    }))
+                  }
+                  placeholder="Describe the dishes, cuisine style, or occasion for this menu..."
+                  rows={4}
+                  required
+                  disabled={saving}
+                  className="w-full rounded-lg border border-white/10 bg-[#071C16] px-4 py-3 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+              </div>
+
+              {/* Menu Items */}
+              <div>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-base font-semibold text-[#D9B76E] sm:text-lg">
+                    Menu Items
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={addItem}
+                    disabled={saving}
+                    className="rounded-lg border border-[#D9B76E]/50 px-4 py-2 text-sm text-[#D9B76E] transition hover:bg-[#D9B76E]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    + Add Item
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {form.items.map((item, index) => (
+                    <div
+                      key={index}
+                      className="grid gap-3 rounded-xl border border-white/10 bg-[#071C16] p-4 sm:grid-cols-[1fr_1fr_auto]"
+                    >
+                      <input
+                        type="text"
+                        aria-label={`Menu item ${index + 1} name`}
+                        value={item.name}
+                        maxLength={100}
+                        onChange={(event) =>
+                          handleItemChange(index, "name", event.target.value)
+                        }
+                        placeholder="Food item name"
+                        disabled={saving}
+                        className="rounded-lg border border-white/10 bg-[#0D2920] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+
+                      <input
+                        type="text"
+                        aria-label={`Menu item ${index + 1} description`}
+                        value={item.description || ""}
+                        maxLength={250}
+                        onChange={(event) =>
+                          handleItemChange(
+                            index,
+                            "description",
+                            event.target.value
+                          )
+                        }
+                        placeholder="Short description (optional)"
+                        disabled={saving}
+                        className="rounded-lg border border-white/10 bg-[#0D2920] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => removeItem(index)}
+                        disabled={saving || form.items.length === 1}
+                        className="rounded-lg bg-red-500/10 px-4 py-2.5 text-sm text-red-300 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Active Status */}
+              <label
+                htmlFor="edit-menu-active"
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-[#071C16] px-4 py-3"
+              >
+                <input
+                  id="edit-menu-active"
+                  type="checkbox"
+                  checked={form.isActive}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      isActive: event.target.checked,
+                    }))
+                  }
+                  disabled={saving}
+                  className="h-4 w-4 accent-[#D9B76E] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+
+                <span className="text-sm text-gray-300">
+                  Set this menu as active
+                </span>
+              </label>
+            </div>
+
+            <DialogFooter className="mx-0 mb-0 shrink-0 flex-col-reverse gap-3 rounded-b-2xl border-t border-white/10 bg-[#071C16]/80 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={handleCloseEditDialog}
+                disabled={saving}
+                className="rounded-lg border border-white/20 px-6 py-2.5 text-sm font-medium text-gray-300 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#D9B76E] px-6 py-2.5 text-sm font-semibold text-[#071C16] transition hover:bg-[#c7a45e] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving ? "Updating..." : "Update Menu"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Menu Confirmation Dialog */}
+      <AlertDialog
+        open={menuToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setMenuToDelete(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="border border-[#D9B76E]/30 bg-[#0D2920] text-white ring-0 data-[size=default]:sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-bold text-[#D9B76E]">
+              Delete this menu?
+            </AlertDialogTitle>
+
+            <AlertDialogDescription className="text-sm leading-6 text-gray-300">
+              You are about to delete{" "}
+              <span className="font-semibold text-white">
+                &ldquo;{menuToDelete?.name}&rdquo;
+              </span>
+              . This will permanently remove the menu and all of its food
+              items. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+            >
+              {error}
+            </div>
+          )}
+
+          <AlertDialogFooter className="border-t border-white/10 bg-[#071C16]/80">
+            <AlertDialogCancel
+              disabled={isDeleting}
+              className="border-white/20 bg-transparent text-gray-300 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </AlertDialogCancel>
+
+            <AlertDialogAction
+              onClick={() => void confirmDelete()}
+              disabled={isDeleting}
+              className="bg-red-500/90 text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Yes, Delete Menu"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
