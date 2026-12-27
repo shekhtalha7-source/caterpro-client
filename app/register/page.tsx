@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, type FormEvent } from "react";
@@ -7,19 +8,16 @@ import { apiRequest } from "@/lib/api";
 
 type RegistrationRole = "customer" | "cateringManager" | "admin";
 
-// CHECK: আপনার login API-এর response অনুযায়ী
 type LoginResponse = {
-  data: {
-    accessToken: string;
-    user: { role: RegistrationRole };
+  user: {
+    role: RegistrationRole;
   };
 };
 
-// CHECK: আপনার dashboard route অনুযায়ী
 const dashboardByRole: Record<RegistrationRole, string> = {
-  customer: "/dashboard/customer",
-  cateringManager: "/dashboard/manager",
-  admin: "/dashboard/admin",
+  customer: "/customer/dashboard",
+  cateringManager: "/manager/dashboard",
+  admin: "/admin/dashboard",
 };
 
 const inputClass =
@@ -43,6 +41,7 @@ export default function RegisterPage() {
 
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     setError("");
     setSuccess("");
 
@@ -51,67 +50,87 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (password.length < 8 || password.length > 100) {
+      setError("Password must be between 8 and 100 characters.");
       return;
     }
 
     if (role === "admin" && !adminCode.trim()) {
-      setError("Admin signup code is required.");
+      setError("Admin Security Code is required.");
       return;
     }
 
     setLoading(true);
 
-    const account = { name: name.trim(), email: email.trim(), password };
+    const account = {
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+    };
 
     try {
-      await apiRequest<unknown>(
-        role === "admin" ? "/auth/register-admin" : "/auth/register",
+      // Step 1: Create account
+      await apiRequest<{
+        user: { role: RegistrationRole };
+      }>(
+        role === "admin"
+          ? "/auth/register-admin"
+          : "/auth/register",
         {
           method: "POST",
           body:
             role === "admin"
-              ? { ...account, adminCode: adminCode.trim() }
-              : { ...account, role },
+              ? {
+                  ...account,
+                  adminCode: adminCode.trim(),
+                }
+              : {
+                  ...account,
+                  role,
+                },
         }
       );
+
+      // Catering Manager must wait for Admin approval
+      if (role === "cateringManager") {
+        setSuccess(
+          "Catering Manager account created successfully. Please wait for Admin approval before signing in."
+        );
+
+        setName("");
+        setEmail("");
+        setPassword("");
+        setConfirmPassword("");
+        setAdminCode("");
+        setRole("customer");
+        setLoading(false);
+        return;
+      }
+
+      // Step 2: Login after successful registration
+      // Backend stores JWT in an HttpOnly Cookie.
+      // No localStorage token is needed.
+      const result = await apiRequest<LoginResponse>(
+        "/auth/login",
+        {
+          method: "POST",
+          body: {
+            email: account.email,
+            password,
+          },
+        }
+      );
+
+      // Step 3: Redirect according to account role
+      router.replace(dashboardByRole[result.user.role]);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Registration failed. Please try again."
       );
+
       setLoading(false);
-      return;
-    }
-
-    if (role === "cateringManager") {
-      setSuccess(
-        "Catering Manager account created. Please wait for Admin approval before signing in."
-      );
-      setName("");
-      setEmail("");
-      setPassword("");
-      setConfirmPassword("");
-      setRole("customer");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const result = await apiRequest<LoginResponse>("/auth/login", {
-        method: "POST",
-        body: { email: account.email, password },
-      });
-
-      // CHECK: login page যেভাবে token রাখে, এখানেও সেভাবে রাখুন
-      localStorage.setItem("accessToken", result.data.accessToken);
-
-      router.replace(dashboardByRole[result.data.user.role]);
-    } catch {
-      // Account তৈরি হয়েছে, শুধু auto login হয়নি
-      router.replace("/login");
     }
   };
 
@@ -127,7 +146,9 @@ export default function RegisterPage() {
               CATERPRO
             </Link>
 
-            <h1 className="mt-8 text-3xl font-bold">Create Account</h1>
+            <h1 className="mt-8 text-3xl font-bold">
+              Create Account
+            </h1>
 
             <p className="mt-2 text-sm text-gray-300">
               Join CaterPro and make your events special.
@@ -137,6 +158,7 @@ export default function RegisterPage() {
           <form onSubmit={handleRegister} className="space-y-5">
             <div>
               <label className={labelClass}>Full Name</label>
+
               <input
                 type="text"
                 value={name}
@@ -150,45 +172,64 @@ export default function RegisterPage() {
 
             <div>
               <label className={labelClass}>Email Address</label>
+
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Enter your email"
                 required
+                maxLength={254}
                 className={inputClass}
               />
             </div>
 
             <div>
               <label className={labelClass}>Register As</label>
+
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as RegistrationRole)}
+                onChange={(e) => {
+                  setRole(e.target.value as RegistrationRole);
+                  setAdminCode("");
+                  setError("");
+                }}
                 className={inputClass}
               >
                 <option value="customer">Customer</option>
-                <option value="cateringManager">Catering Manager</option>
+                <option value="cateringManager">
+                  Catering Manager
+                </option>
                 <option value="admin">Admin</option>
               </select>
             </div>
 
             {role === "admin" && (
               <div>
-                <label className={labelClass}>Admin Signup Code</label>
+                <label className={labelClass}>
+                  Admin Security Code
+                </label>
+
                 <input
                   type="password"
                   value={adminCode}
                   onChange={(e) => setAdminCode(e.target.value)}
-                  placeholder="Enter admin signup code"
+                  placeholder="Enter Admin Security Code"
                   required
+                  autoComplete="off"
                   className={inputClass}
                 />
+
+                <p className="mt-2 text-xs text-gray-400">
+                  A valid Security Code is required to create an
+                  Admin account.
+                </p>
               </div>
             )}
 
             <div>
               <label className={labelClass}>Password</label>
+
               <input
                 type="password"
                 value={password}
@@ -202,13 +243,18 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className={labelClass}>Confirm Password</label>
+              <label className={labelClass}>
+                Confirm Password
+              </label>
+
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Confirm your password"
                 required
+                minLength={8}
+                maxLength={100}
                 className={inputClass}
               />
             </div>
@@ -252,12 +298,14 @@ export default function RegisterPage() {
 
           <h2 className="mt-6 text-5xl font-bold leading-tight">
             Delicious Moments,
-            <span className="block text-[#D6B56D]">Together.</span>
+            <span className="block text-[#D6B56D]">
+              Together.
+            </span>
           </h2>
 
           <p className="mt-6 max-w-md leading-7 text-gray-300">
-            Discover exceptional catering services and create unforgettable
-            experiences for your special events.
+            Discover exceptional catering services and create
+            unforgettable experiences for your special events.
           </p>
         </section>
       </div>
