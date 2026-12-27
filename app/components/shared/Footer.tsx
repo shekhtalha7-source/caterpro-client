@@ -10,11 +10,11 @@ import {
 
 const quickLinks = [
   ["Home", "/"],
-  ["Our Menus", "/menus"],
+  ["Our Menus", "/services"],
   ["Services", "/services"],
-  ["Pricing", "/pricing"],
-  ["Book Catering", "/book"],
-  ["Testimonials", "/testimonials"],
+  ["Pricing", "/services"],
+  ["Book Catering", "/customer/bookings/new"],
+  ["Testimonials", "/about"],
 ];
 
 const companyLinks = [
