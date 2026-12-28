@@ -16,18 +16,15 @@ import {
   Search,
   UserRound,
   UserPlus,
-  LayoutDashboard,
   CalendarDays,
   Heart,
   Settings,
   LogOut,
   CreditCard,
-  Users,
-  UtensilsCrossed,
-  ClipboardList,
-  Tags,
-  Activity,
 } from "lucide-react";
+
+// Centralized role-based dashboard navigation (shared with the sidebar).
+import { dashboardNavigation } from "./dashboard-navigation";
 
 // Serif font for the "CaterPro" wordmark
 const brandFont = Playfair_Display({
@@ -193,85 +190,32 @@ export default function Navbar({
   }
 
   // COMMON NAVIGATION
+  // Role-specific dashboard links are no longer shown in the Navbar —
+  // they live in the shared DashboardSidebar (see dashboard-navigation.ts).
   const commonLinks = [
     { name: "Home", href: "/" },
     { name: "About Us", href: "/about" },
     { name: "Contact", href: "/contact" },
   ];
 
-  // ROLE BASED NAVIGATION
-  const roleLinks = {
-    customer: [
-      { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { name: "My Bookings", href: "/customer/bookings", icon: CalendarDays },
-    ],
-
-    cateringManager: [
-      {
-        name: "My Packages",
-        href: "/manager/packages",
-        icon: UtensilsCrossed,
-      },
-      {
-        name: "Manage Menus",
-        href: "/manager/menus",
-        icon: ClipboardList,
-      },
-      {
-        name: "Customer Requests",
-        href: "/manager/requests",
-        icon: Users,
-      },
-      {
-        name: "Confirmed Bookings",
-        href: "/manager/bookings",
-        icon: CalendarDays,
-      },
-      {
-        name: "Event Management",
-        href: "/manager/events",
-        icon: Activity,
-      },
-    ],
-
-    admin: [
-      {
-        name: "Dashboard",
-        href: "/admin/dashboard",
-        icon: LayoutDashboard,
-      },
-      {
-        name: "Manage Managers",
-        href: "/admin/managers",
-        icon: Users,
-      },
-      {
-        name: "Manage Users",
-        href: "/admin/users",
-        icon: UserRound,
-      },
-      {
-        name: "Service Categories",
-        href: "/admin/categories",
-        icon: Tags,
-      },
-      {
-        name: "Platform Activities",
-        href: "/admin/activities",
-        icon: Activity,
-      },
-    ],
-  };
-
   // PROFILE DROPDOWN
+  // The Dashboard entry comes from the centralized navigation configuration.
   const dashboardLink = user
-    ? roleLinks[user.role].find(
-        (link) => link.name === "Dashboard"
+    ? dashboardNavigation[user.role].find((link) =>
+        link.href.endsWith("/dashboard")
       )
     : undefined;
 
   const profileLinks = [
-    ...(dashboardLink ? [dashboardLink] : []),
+    ...(dashboardLink
+      ? [
+          {
+            name: dashboardLink.label,
+            href: dashboardLink.href,
+            icon: dashboardLink.icon,
+          },
+        ]
+      : []),
 
     {
       name: "My Profile",
@@ -315,22 +259,11 @@ export default function Navbar({
   // Only show background image on Home page.
   const isHome = pathname === "/";
 
-  const activeLinks = user
-    ? [...commonLinks, ...roleLinks[user.role]]
-    : commonLinks;
-
-  // Managers/admins have many links.
-  const compact = !!user && user.role !== "customer";
-
-  const bp = compact
-    ? {
-        show: "hidden 2xl:flex",
-        hide: "2xl:hidden",
-      }
-    : {
-        show: "hidden xl:flex",
-        hide: "xl:hidden",
-      };
+  // Common links only — role-specific links live in the DashboardSidebar.
+  const bp = {
+    show: "hidden xl:flex",
+    hide: "xl:hidden",
+  };
 
   // Catering Services dropdown is for guests and customers.
   const showServices = !user || user.role === "customer";
@@ -338,9 +271,7 @@ export default function Navbar({
   const isActive = (href: string) => pathname === href;
 
   const linkClass = (active: boolean) =>
-    `whitespace-nowrap rounded-full ${
-      compact ? "px-3" : "px-5"
-    } py-2.5 text-[15px] font-semibold transition ${
+    `whitespace-nowrap rounded-full px-5 py-2.5 text-[15px] font-semibold transition ${
       active
         ? "bg-[#f7c52b] text-[#0a3a24]"
         : "text-white hover:bg-white/10 hover:text-[#f7c52b]"
@@ -401,7 +332,7 @@ export default function Navbar({
 
             {/* DESKTOP LINKS */}
             <div className={`${bp.show} items-center gap-1`}>
-              {activeLinks.map((link, index) => (
+              {commonLinks.map((link, index) => (
                 <Fragment key={link.href}>
                   <Link
                     href={link.href}
@@ -634,7 +565,7 @@ export default function Navbar({
             className={`${bp.hide} absolute inset-x-0 top-full mt-2 max-h-[calc(100vh-110px)] overflow-y-auto rounded-2xl border border-[#d5b45b]/40 bg-[#0a3a24] px-4 py-4 shadow-2xl`}
           >
             <div className="flex flex-col gap-1">
-              {activeLinks.map((link) => (
+              {commonLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
