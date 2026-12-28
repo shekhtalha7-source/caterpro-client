@@ -104,6 +104,11 @@ export const dashboardNavigation: DashboardNavigation = {
       icon: Users,
     },
     {
+      label: "Manager Revenue",
+      href: "/admin/revenue",
+      icon: CreditCard,
+    },
+    {
       label: "Users",
       href: "/admin/users",
       icon: UserRound,
