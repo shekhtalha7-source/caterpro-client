@@ -411,6 +411,24 @@ export default function CustomerDashboardPage() {
             </div>
 
           </div>
+          {/* AI Intri */}
+          <div className="rounded-2xl border border-[#D9B76E]/20 bg-[#0D2920] p-7">
+  <h3 className="text-xl font-bold">
+    AI Catering Assistant ✨
+  </h3>
+
+  <p className="mt-3 text-sm leading-6 text-gray-400">
+    Get AI-powered catering suggestions based on your
+    event, guest count, budget and food preferences.
+  </p>
+
+  <Link
+    href="/customer/ai-assistant"
+    className="mt-6 inline-block rounded-lg bg-[#D9B76E] px-5 py-3 font-semibold text-[#071C16] hover:bg-[#E8C985]"
+  >
+    Ask AI Assistant
+  </Link>
+</div>
         </section>
 {/* NEW: My Payments */}
 <div className="rounded-2xl border border-[#D9B76E]/20 bg-[#0D2920] p-7">
