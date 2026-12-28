@@ -6,6 +6,7 @@ import {
   CreditCard,
   Heart,
   LayoutDashboard,
+  Settings,
   Tags,
   UserRound,
   Users,
@@ -83,6 +84,11 @@ export const dashboardNavigation: DashboardNavigation = {
       label: "Payments",
       href: "/customer/payments",
       icon: CreditCard,
+    },
+    {
+      label: "Settings",
+      href: "/customer/settings",
+      icon: Settings,
     },
   ],
 

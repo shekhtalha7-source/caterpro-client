@@ -10,6 +10,26 @@ import { useAuth } from "@/app/context/AuthContext";
 import { apiRequest } from "@/lib/api";
 import type { Category } from "../../types/category";
 
+// Shadcn Dialog (Edit Category) and AlertDialog (Delete Category)
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 export default function AdminCategoriesPage() {
   const router = useRouter();
 
@@ -22,12 +42,24 @@ export default function AdminCategoriesPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
-  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+
+  // Edit Category Dialog: selected category + dialog visibility
+  const [editingCategory, setEditingCategory] = useState<Category | null>(
+    null
+  );
+
+  // Delete Category AlertDialog: selected category + dialog visibility
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
+    null
+  );
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [isActive, setIsActive] = useState(true);
+
+  // Original slug of the category being edited (used for the PATCH endpoint)
+  const editingSlug = editingCategory?.slug ?? null;
 
   // UPDATED: Admin access check using AuthContext
   useEffect(() => {
@@ -104,7 +136,7 @@ export default function AdminCategoriesPage() {
     setSlug("");
     setDescription("");
     setIsActive(true);
-    setEditingSlug(null);
+    setEditingCategory(null);
     setShowForm(false);
   };
 
@@ -161,8 +193,10 @@ export default function AdminCategoriesPage() {
         ]);
       }
 
+      // Closes the Edit Category Dialog (or the create form) on success
       resetForm();
     } catch (err) {
+      // Keeps the dialog open and displays the error inside it
       setError(
         err instanceof Error
           ? err.message
@@ -173,44 +207,63 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  // Edit category
+  // Open the Edit Category Dialog with the selected category's values
   const handleEdit = (category: Category) => {
     setName(category.name);
     setSlug(category.slug);
     setDescription(category.description);
     setIsActive(category.isActive);
-    setEditingSlug(category.slug);
-    setShowForm(true);
+    setEditingCategory(category);
+    setShowForm(false);
     setError("");
   };
 
-  // Delete category
-  const handleDelete = async (categorySlug: string) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this category?"
-    );
+  // Close the Edit Category Dialog without saving
+  const handleCloseEditDialog = () => {
+    if (actionLoading) return;
 
-    if (!confirmed) return;
+    resetForm();
+    setError("");
+  };
+
+  // Open the Delete Category confirmation dialog (no API request yet)
+  const handleDelete = (category: Category) => {
+    if (actionLoading) return;
+
+    setError("");
+    setCategoryToDelete(category);
+  };
+
+  // Confirm and delete the category
+  const confirmDelete = async () => {
+    if (!categoryToDelete || actionLoading) return;
+
+    const targetCategory = categoryToDelete;
 
     try {
       setActionLoading(true);
       setError("");
 
       await apiRequest<unknown>(
-        `/categories/${encodeURIComponent(categorySlug)}`,
+        `/categories/${encodeURIComponent(targetCategory.slug)}`,
         { method: "DELETE" }
       );
 
+      // Close the AlertDialog only after a successful deletion
+      setCategoryToDelete(null);
+
       setCategories((previousCategories) =>
         previousCategories.filter(
-          (category) => category.slug !== categorySlug
+          (category) => category.slug !== targetCategory.slug
         )
       );
 
-      if (editingSlug === categorySlug) {
+      // Reset the edit state if the deleted category was being edited
+      if (editingSlug === targetCategory.slug) {
         resetForm();
       }
     } catch (err) {
+      // Keeps the AlertDialog open and displays the error inside it
       setError(
         err instanceof Error
           ? err.message
@@ -288,11 +341,11 @@ export default function AdminCategoriesPage() {
           </div>
         </div>
 
-        {/* Category Form */}
+        {/* Category Form (Create only) */}
         {showForm && (
           <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
             <h3 className="mb-5 text-xl font-bold text-[#173d2b]">
-              {editingSlug ? "Edit Category" : "Add New Category"}
+              Add New Category
             </h3>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -377,9 +430,7 @@ export default function AdminCategoriesPage() {
                 >
                   {actionLoading
                     ? "Please wait..."
-                    : editingSlug
-                      ? "Update Category"
-                      : "Create Category"}
+                    : "Create Category"}
                 </button>
 
                 <button
@@ -416,8 +467,11 @@ export default function AdminCategoriesPage() {
             </button>
           </div>
 
-          {error && (
-            <p className="mx-6 mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+          {error && !editingCategory && !categoryToDelete && (
+            <p
+              role="alert"
+              className="mx-6 mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-600"
+            >
               {error}
             </p>
           )}
@@ -496,7 +550,7 @@ export default function AdminCategoriesPage() {
 
                           <button
                             type="button"
-                            onClick={() => handleDelete(category.slug)}
+                            onClick={() => handleDelete(category)}
                             disabled={actionLoading}
                             className="rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                           >
@@ -512,6 +566,193 @@ export default function AdminCategoriesPage() {
           </div>
         </div>
       </section>
+
+      {/* Edit Category Dialog */}
+      <Dialog
+        open={editingCategory !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            handleCloseEditDialog();
+          }
+        }}
+      >
+        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader className="pr-10">
+            <DialogTitle className="text-lg leading-snug font-bold text-[#173d2b]">
+              Edit Category
+            </DialogTitle>
+
+            <DialogDescription className="text-sm text-gray-600">
+              Update the details for{" "}
+              <span className="font-medium text-[#173d2b]">
+                {editingCategory?.name}
+              </span>
+              .
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 p-3 text-sm text-red-600"
+              >
+                {error}
+              </p>
+            )}
+
+            <div>
+              <label
+                htmlFor="edit-category-name"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Category Name
+              </label>
+
+              <input
+                id="edit-category-name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+                maxLength={100}
+                placeholder="Example: Wedding Catering"
+                disabled={actionLoading}
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-category-slug"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Slug
+              </label>
+
+              <input
+                id="edit-category-slug"
+                type="text"
+                value={slug}
+                onChange={(event) => setSlug(event.target.value)}
+                required
+                maxLength={120}
+                placeholder="wedding-catering"
+                disabled={actionLoading}
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-category-description"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Description
+              </label>
+
+              <textarea
+                id="edit-category-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+                rows={3}
+                maxLength={1000}
+                placeholder="Describe this category..."
+                disabled={actionLoading}
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            <label
+              htmlFor="edit-category-active"
+              className="flex items-center gap-3 text-sm text-gray-700"
+            >
+              <input
+                id="edit-category-active"
+                type="checkbox"
+                checked={isActive}
+                onChange={(event) => setIsActive(event.target.checked)}
+                disabled={actionLoading}
+                className="h-4 w-4"
+              />
+              Active Category
+            </label>
+
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={handleCloseEditDialog}
+                disabled={actionLoading}
+                className="rounded-lg bg-gray-200 px-5 py-3 font-semibold text-gray-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={actionLoading}
+                className="rounded-lg bg-[#173d2b] px-5 py-3 font-semibold text-white hover:bg-green-900 disabled:opacity-50"
+              >
+                {actionLoading ? "Please wait..." : "Update Category"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Category Confirmation AlertDialog */}
+      <AlertDialog
+        open={categoryToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !actionLoading) {
+            setCategoryToDelete(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="data-[size=default]:sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-bold text-[#173d2b]">
+              Delete this category?
+            </AlertDialogTitle>
+
+            <AlertDialogDescription className="text-sm leading-6 text-gray-600">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-[#173d2b]">
+                {categoryToDelete?.name}
+              </span>
+              ? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 p-3 text-sm text-red-600"
+            >
+              {error}
+            </p>
+          )}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={actionLoading}
+              className="px-5 py-3 font-semibold"
+            >
+              Cancel
+            </AlertDialogCancel>
+
+            <AlertDialogAction
+              type="button"
+              onClick={() => void confirmDelete()}
+              disabled={actionLoading}
+              className="bg-red-600 px-5 py-3 font-semibold text-white hover:bg-red-700"
+            >
+              {actionLoading ? "Deleting..." : "Delete Category"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
