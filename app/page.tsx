@@ -15,6 +15,7 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
+import FeaturedPackages from "./components/shared/FeaturePackages";
 
 // Serif display font shared with the CaterPro wordmark in the Navbar.
 const headingFont = Playfair_Display({
@@ -357,69 +358,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* SERVICES SECTION */}
-      <section
-        aria-labelledby="services-heading"
-        className="bg-[#fffdf7] pb-20 sm:pb-24"
-      >
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="mb-12 text-center">
-            <p className="text-xs font-semibold tracking-[0.3em] text-[#8f6b12] uppercase">
-              What We Offer
-            </p>
-
-            <h2
-              id="services-heading"
-              className={`${headingFont.className} mt-4 text-3xl font-bold text-[#12452f] sm:text-4xl`}
-            >
-              Catering For Every Occasion
-            </h2>
-
-            <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-gray-600">
-              From intimate gatherings to grand celebrations, we bring great
-              food and exceptional service to your event.
-            </p>
-          </div>
-
-          <div className="grid gap-7 md:grid-cols-3">
-            {services.map((service) => {
-              const Icon = service.icon;
-
-              return (
-                <article
-                  key={service.title}
-                  className="group flex flex-col rounded-3xl border border-gray-100 bg-white p-8 shadow-sm transition duration-300 hover:border-[#e8c45a]/60 motion-safe:hover:-translate-y-1.5 motion-safe:hover:shadow-xl"
-                >
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#12452f] to-[#0b3d28] text-[#e8c45a] shadow-lg shadow-[#12452f]/20">
-                    <Icon className="h-7 w-7" aria-hidden="true" />
-                  </span>
-
-                  <h3
-                    className={`${headingFont.className} mt-6 text-xl font-bold text-[#12452f]`}
-                  >
-                    {service.title}
-                  </h3>
-
-                  <p className="mt-3 flex-1 leading-7 text-gray-600">
-                    {service.description}
-                  </p>
-
-                  <Link
-                    href="/services"
-                    className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#8f6b12] transition hover:text-[#12452f]"
-                  >
-                    Learn More
-                    <ArrowRight
-                      className="h-4 w-4 transition motion-safe:group-hover:translate-x-1"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+      <FeaturedPackages/>
 
       {/* PACKAGES SECTION */}
       <section
