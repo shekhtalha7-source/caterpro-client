@@ -21,15 +21,15 @@ export const apiRequest = async <T>(
     // UPDATED: Custom JWT HttpOnly cookie পাঠাবে
     credentials: "include",
 
-    headers: {
-      "Content-Type": "application/json",
-
-      // পুরোনো Bearer token support আপাতত থাকবে
-      ...(options.token
-        ? { Authorization: `Bearer ${options.token}` }
-        : {}),
-    },
-
+    
+headers: {
+  ...(options.body !== undefined
+    ? { "Content-Type": "application/json" }
+    : {}),
+  ...(options.token
+    ? { Authorization: `Bearer ${options.token}` }
+    : {}),
+},
     // UPDATED: false, 0, null থাকলেও body পাঠানো যাবে
     body:
       options.body !== undefined
