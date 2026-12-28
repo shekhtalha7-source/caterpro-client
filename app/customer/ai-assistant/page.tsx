@@ -565,7 +565,7 @@ export default function AIAssistantPage() {
 
             <p className="mt-2 text-sm text-gray-400">
               Packages selected by AI and verified against
-             <h2>CaterPro&apos;s available package data</h2>
+             CaterPro&apos;s available package data
             </p>
           </div>
 
