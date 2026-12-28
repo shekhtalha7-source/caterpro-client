@@ -148,12 +148,12 @@ export default async function PackageDetailsPage({
 
             </div>
 
-            <Link
-              href="/register"
-              className="rounded-lg bg-[#e2bd74] px-8 py-4 text-center font-bold text-[#102018] transition hover:bg-[#f3d99f]"
-            >
-              Book This Package
-            </Link>
+           <Link
+  href={`/customer/bookings/new?package=${encodeURIComponent(pkg.slug)}`}
+  className="rounded-lg bg-[#e2bd74] px-8 py-4 text-center font-bold text-[#102018] transition hover:bg-[#f3d99f]"
+>
+  Book This Package
+</Link>
 
           </div>
         </div>
