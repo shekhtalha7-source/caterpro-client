@@ -50,7 +50,7 @@ export default function FeaturedPackages() {
         const json = await response.json();
         const list: Package[] = json.data ?? [];
 
-        setPackages(list.slice(0, 3));
+        setPackages(list.slice(0, 4));
         setStatus("ready");
       } catch (error) {
         if (controller.signal.aborted) return;
