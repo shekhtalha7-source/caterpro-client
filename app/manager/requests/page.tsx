@@ -4,6 +4,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/app/context/AuthContext";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type BookingStatus =
   | "pending"
@@ -48,6 +58,13 @@ export default function ManagerRequestsPage() {
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
+  // Confirmation dialog: selected booking + intended action
+  const [confirmDialog, setConfirmDialog] = useState<{
+    bookingId: string;
+    status: "confirmed" | "rejected";
+  } | null>(null);
+  const [confirmFailed, setConfirmFailed] = useState(false);
+
   // UPDATED: Load manager bookings
   const loadBookings = useCallback(async () => {
     try {
@@ -83,17 +100,11 @@ export default function ManagerRequestsPage() {
     return () => clearTimeout(timer);
   }, [user, authLoading, loadBookings]);
 
-  // Accept or Reject booking
+  // Accept or Reject booking (called only after the dialog is confirmed)
   const handleStatusUpdate = async (
     bookingId: string,
     status: "confirmed" | "rejected"
-  ) => {
-    const action = status === "confirmed" ? "accept" : "reject";
-
-    if (!window.confirm(`Are you sure you want to ${action} this booking?`)) {
-      return;
-    }
-
+  ): Promise<boolean> => {
     try {
       setUpdatingId(bookingId);
       setError("");
@@ -107,14 +118,35 @@ export default function ManagerRequestsPage() {
       );
 
       await loadBookings();
+      return true;
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Failed to update booking."
       );
+      return false;
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  // Runs when the manager clicks "Confirm Accept" / "Confirm Reject"
+  const handleConfirm = async () => {
+    if (!confirmDialog || updatingId) return;
+
+    const succeeded = await handleStatusUpdate(
+      confirmDialog.bookingId,
+      confirmDialog.status
+    );
+
+    if (succeeded) {
+      // Close only after a successful API response
+      setConfirmFailed(false);
+      setConfirmDialog(null);
+    } else {
+      // Keep the dialog open so the manager can retry
+      setConfirmFailed(true);
     }
   };
 
@@ -375,10 +407,15 @@ export default function ManagerRequestsPage() {
                 {booking.status === "pending" && (
                   <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
                     <button
-                      onClick={() =>
-                        void handleStatusUpdate(booking._id, "rejected")
-                      }
-                      disabled={updatingId === booking._id}
+                      onClick={() => {
+                        setError("");
+                        setConfirmFailed(false);
+                        setConfirmDialog({
+                          bookingId: booking._id,
+                          status: "rejected",
+                        });
+                      }}
+                      disabled={updatingId !== null}
                       className="rounded-lg border border-red-300 bg-white px-5 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {updatingId === booking._id
@@ -387,10 +424,15 @@ export default function ManagerRequestsPage() {
                     </button>
 
                     <button
-                      onClick={() =>
-                        void handleStatusUpdate(booking._id, "confirmed")
-                      }
-                      disabled={updatingId === booking._id}
+                      onClick={() => {
+                        setError("");
+                        setConfirmFailed(false);
+                        setConfirmDialog({
+                          bookingId: booking._id,
+                          status: "confirmed",
+                        });
+                      }}
+                      disabled={updatingId !== null}
                       className="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {updatingId === booking._id
@@ -403,6 +445,63 @@ export default function ManagerRequestsPage() {
             ))}
           </div>
         )}
+
+        {/* Confirmation Dialog (replaces window.confirm) */}
+        <AlertDialog
+          open={confirmDialog !== null}
+          onOpenChange={(open) => {
+            // Cancel / dismiss only closes the dialog; never while processing
+            if (!open && !updatingId) {
+              setConfirmDialog(null);
+              setConfirmFailed(false);
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {confirmDialog?.status === "confirmed"
+                  ? "Accept this booking?"
+                  : "Reject this booking?"}
+              </AlertDialogTitle>
+
+              <AlertDialogDescription>
+                {confirmDialog?.status === "confirmed"
+                  ? "Are you sure you want to accept this booking request?"
+                  : "Are you sure you want to reject this booking request?"}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+
+            {/* Failed request: show the error and keep the dialog open for retry */}
+            {confirmFailed && error && (
+              <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={updatingId !== null}>
+                Cancel
+              </AlertDialogCancel>
+
+              <AlertDialogAction
+                onClick={() => void handleConfirm()}
+                disabled={updatingId !== null}
+                className={
+                  confirmDialog?.status === "confirmed"
+                    ? "bg-green-600 text-white hover:bg-green-700"
+                    : "bg-red-600 text-white hover:bg-red-700"
+                }
+              >
+                {updatingId !== null
+                  ? "Processing..."
+                  : confirmDialog?.status === "confirmed"
+                    ? "Confirm Accept"
+                    : "Confirm Reject"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   );
