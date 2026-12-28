@@ -225,7 +225,7 @@ export default function HomePage() {
           </p>
 
           <div className="mt-9 flex flex-wrap justify-center gap-4">
-            <Link href="/register" className={goldButtonClass}>
+            <Link href="/customer/bookings" className={goldButtonClass}>
               Book an Event
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
@@ -581,8 +581,8 @@ export default function HomePage() {
           </p>
 
           <div className="mt-9 flex flex-wrap justify-center gap-4">
-            <Link href="/register" className={goldButtonClass}>
-              Book an Event
+            <Link href="/customer/bookings" className={goldButtonClass}>
+              My Booking
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
 
