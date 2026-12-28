@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import { Menu } from "lucide-react";
 
 import { useAuth } from "@/app/context/AuthContext";
@@ -10,48 +11,35 @@ import DashboardSidebar from "./DashboardSidebar";
 const SIDEBAR_STORAGE_KEY = "caterpro-sidebar-collapsed";
 
 type DashboardLayoutProps = {
-  children: React.ReactNode;
+  children: ReactNode;
 };
 
-/**
- * Common layout for all authenticated dashboards (Admin, Customer and
- * Catering Manager). Renders the shared role-based sidebar next to the page
- * content; the existing global Navbar stays above it (rendered by the root
- * layout), so no Navbar is duplicated here.
- *
- * Route segments wrap their pages with this layout via a thin `layout.tsx`
- * (app/admin, app/customer, app/manager) — URLs are unchanged and public,
- * login and register pages never render the sidebar.
- */
 export default function DashboardLayout({
   children,
 }: DashboardLayoutProps) {
   const { user } = useAuth();
-  const pathname = usePathname();
 
-  // Desktop expanded by default; the preference is restored after mount.
-  const [collapsed, setCollapsed] = useState(false);
+  // Desktop sidebar state.
+  const [collapsed, setCollapsed] = useState(() => {
+  if (typeof window === "undefined") {
+    return false;
+  }
 
-  // Mobile slide-in drawer.
+  try {
+    return (
+      localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
+    );
+  } catch {
+    return false;
+  }
+});
+
+  // Mobile sidebar state.
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Restore the persisted expanded/collapsed preference (client only).
-  useEffect(() => {
-    try {
-      setCollapsed(
-        window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true"
-      );
-    } catch {
-      // localStorage unavailable — keep the default (expanded).
-    }
-  }, []);
+  
 
-  // Close the mobile drawer whenever the route changes.
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
-  // Close the drawer with the Escape key and lock background scroll while open.
+  // Handle mobile drawer Escape key and background scroll.
   useEffect(() => {
     if (!mobileOpen) return;
 
@@ -61,9 +49,9 @@ export default function DashboardLayout({
       }
     };
 
-    document.addEventListener("keydown", handleKeyDown);
-
     const previousOverflow = document.body.style.overflow;
+
+    document.addEventListener("keydown", handleKeyDown);
     document.body.style.overflow = "hidden";
 
     return () => {
@@ -72,45 +60,57 @@ export default function DashboardLayout({
     };
   }, [mobileOpen]);
 
-  const handleToggleCollapse = () => {
+  // Toggle desktop sidebar.
+  const handleToggleSidebar = () => {
     setCollapsed((previous) => {
       const next = !previous;
 
       try {
-        window.localStorage.setItem(
+        localStorage.setItem(
           SIDEBAR_STORAGE_KEY,
           String(next)
         );
       } catch {
-        // Ignore storage errors — the toggle still works for this session.
+        // Ignore localStorage errors.
       }
 
       return next;
     });
   };
 
+  // Open mobile sidebar.
+  const handleOpenMobile = () => {
+    setMobileOpen(true);
+  };
+
+  // Close mobile sidebar.
+  const handleCloseMobile = () => {
+    setMobileOpen(false);
+  };
+
   return (
     <div className="relative flex min-h-screen w-full">
-      {/* Role-based sidebar (only for authenticated users) */}
+      {/* Role-based dashboard sidebar */}
       {user && (
         <DashboardSidebar
           collapsed={collapsed}
-          onToggleCollapse={handleToggleCollapse}
+          onToggleCollapse={handleToggleSidebar}
           mobileOpen={mobileOpen}
-          onCloseMobile={() => setMobileOpen(false)}
+          onCloseMobile={handleCloseMobile}
         />
       )}
 
-      {/* MAIN DASHBOARD CONTENT */}
+      {/* Main dashboard content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile drawer trigger */}
+        {/* Mobile navigation button */}
         {user && (
           <div className="flex items-center gap-3 border-b border-white/10 bg-[#0a3a24] px-4 py-3 lg:hidden">
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={handleOpenMobile}
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
+              aria-controls="dashboard-sidebar"
               className="rounded-lg border border-[#f7c52b]/50 p-2 text-white transition hover:bg-white/10"
             >
               <Menu size={22} aria-hidden="true" />
@@ -122,6 +122,7 @@ export default function DashboardLayout({
           </div>
         )}
 
+        {/* Dashboard page content */}
         {children}
       </div>
     </div>
