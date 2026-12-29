@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,27 +16,51 @@ type BookingStatus =
 
 type EventFilter = "all" | "upcoming" | "past";
 
+type PaymentStatus =
+  | "unpaid"
+  | "pending"
+  | "paid"
+  | "failed"
+  | "refunded";
+
+interface BookingPayment {
+  status: PaymentStatus;
+  amount: number;
+  currency: string;
+  gateway: string;
+  paidAt?: string | null;
+  transactionId?: string | null;
+}
+
 interface ManagerEvent {
   _id: string;
   packageName: string;
   guestCount: number;
   totalAmount: number;
   eventDate: string;
+
   eventLocation: {
     address: string;
     city: string;
     additionalDetails?: string;
   };
+
   specialRequirements?: string;
   status: BookingStatus;
+
   customer?: {
     name: string;
     email: string;
     phone?: string;
   } | null;
+
+  // Payment information
+  payment?: BookingPayment | null;
+  paymentStatus?: PaymentStatus;
+  paidAmount?: number;
 }
 
-// The only next step allowed from each status
+// Allowed next booking status
 const nextStep: Partial<
   Record<BookingStatus, { label: string; status: BookingStatus }>
 > = {
@@ -47,14 +72,14 @@ const nextStep: Partial<
 
 export default function ManagerEventsPage() {
   const { user, loading: authLoading } = useAuth();
-  // NEW: Track which booking is being updated
+
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [events, setEvents] = useState<ManagerEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<EventFilter>("all");
 
-  // NEW: Load manager events from existing booking API
+  // Load manager events
   const loadEvents = useCallback(async () => {
     try {
       setLoading(true);
@@ -86,15 +111,16 @@ export default function ManagerEventsPage() {
     return () => clearTimeout(timer);
   }, [user, authLoading, loadEvents]);
 
-  // NEW: Only show actual events, excluding rejected and cancelled bookings
+  // Exclude rejected and cancelled bookings
   const validEvents = useMemo(() => {
     return events.filter(
       (event) =>
-        event.status !== "rejected" && event.status !== "cancelled"
+        event.status !== "rejected" &&
+        event.status !== "cancelled"
     );
   }, [events]);
 
-  // NEW: Filter upcoming and past events
+  // Filter upcoming and past events
   const filteredEvents = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -120,7 +146,7 @@ export default function ManagerEventsPage() {
       );
   }, [validEvents, filter]);
 
-  // NEW: Update booking status from Manager account
+  // Update booking status
   const updateEventStatus = async (
     bookingId: string,
     newStatus: BookingStatus
@@ -136,7 +162,6 @@ export default function ManagerEventsPage() {
         },
       });
 
-      // Update the event immediately in the UI
       setEvents((currentEvents) =>
         currentEvents.map((event) =>
           event._id === bookingId
@@ -155,7 +180,7 @@ export default function ManagerEventsPage() {
     }
   };
 
-  // Ask before changing, to prevent mistaken clicks
+  // Confirm before changing booking status
   const confirmStatusChange = (
     event: ManagerEvent,
     label: string,
@@ -166,6 +191,7 @@ export default function ManagerEventsPage() {
     }
   };
 
+  // Format date
   const formatDate = (date: string) =>
     new Date(date).toLocaleDateString("en-BD", {
       day: "numeric",
@@ -173,9 +199,11 @@ export default function ManagerEventsPage() {
       year: "numeric",
     });
 
+  // Format amount
   const formatAmount = (amount: number) =>
     `৳${amount.toLocaleString("en-BD")}`;
 
+  // Booking status styles
   const getStatusStyle = (status: BookingStatus) => {
     switch (status) {
       case "pending":
@@ -193,6 +221,23 @@ export default function ManagerEventsPage() {
     }
   };
 
+  // Payment status styles
+  const getPaymentStatusStyle = (status: PaymentStatus) => {
+    switch (status) {
+      case "paid":
+        return "bg-green-100 text-green-800";
+      case "pending":
+        return "bg-yellow-100 text-yellow-800";
+      case "failed":
+        return "bg-red-100 text-red-800";
+      case "refunded":
+        return "bg-purple-100 text-purple-800";
+      default:
+        return "bg-gray-100 text-gray-700";
+    }
+  };
+
+  // Auth loading
   if (authLoading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -201,6 +246,7 @@ export default function ManagerEventsPage() {
     );
   }
 
+  // Authorization
   if (!user || user.role !== "cateringManager") {
     return (
       <div className="p-8 text-center text-red-600">
@@ -219,6 +265,7 @@ export default function ManagerEventsPage() {
             <h1 className="text-3xl font-bold text-gray-900">
               My Events
             </h1>
+
             <p className="mt-2 text-gray-600">
               View and manage your catering events.
             </p>
@@ -229,7 +276,7 @@ export default function ManagerEventsPage() {
             disabled={loading}
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
           >
-            Refresh
+            {loading ? "Refreshing..." : "Refresh"}
           </button>
         </div>
 
@@ -244,6 +291,7 @@ export default function ManagerEventsPage() {
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">Total Events</p>
+
             <h2 className="mt-2 text-3xl font-bold text-gray-900">
               {validEvents.length}
             </h2>
@@ -251,19 +299,20 @@ export default function ManagerEventsPage() {
 
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">Upcoming Events</p>
+
             <h2 className="mt-2 text-3xl font-bold text-blue-600">
               {validEvents.filter(
                 (event) =>
                   event.status !== "completed" &&
-                  new Date(event.eventDate) >= new Date(
-                    new Date().setHours(0, 0, 0, 0)
-                  )
+                  new Date(event.eventDate) >=
+                    new Date(new Date().setHours(0, 0, 0, 0))
               ).length}
             </h2>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">Completed Events</p>
+
             <h2 className="mt-2 text-3xl font-bold text-green-600">
               {validEvents.filter(
                 (event) => event.status === "completed"
@@ -280,7 +329,9 @@ export default function ManagerEventsPage() {
 
           <select
             value={filter}
-            onChange={(e) => setFilter(e.target.value as EventFilter)}
+            onChange={(e) =>
+              setFilter(e.target.value as EventFilter)
+            }
             className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 outline-none focus:border-blue-500"
           >
             <option value="all">All Events</option>
@@ -302,6 +353,7 @@ export default function ManagerEventsPage() {
             <h2 className="text-xl font-semibold text-gray-800">
               No Events Found
             </h2>
+
             <p className="mt-2 text-gray-500">
               There are no events matching your selected filter.
             </p>
@@ -315,21 +367,35 @@ export default function ManagerEventsPage() {
               const next = nextStep[event.status];
               const isUpdating = updatingId === event._id;
 
+              const paymentStatus =
+                event.paymentStatus ??
+                event.payment?.status ??
+                "unpaid";
+
+              const paidAmount =
+                event.paidAmount ??
+                (paymentStatus === "paid"
+                  ? event.payment?.amount ?? 0
+                  : 0);
+
               return (
                 <div
                   key={event._id}
                   className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
                 >
+                  {/* Card Header */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
                     <div>
                       <h3 className="text-lg font-semibold text-gray-900">
                         {event.packageName}
                       </h3>
+
                       <p className="mt-1 text-xs text-gray-500">
                         Booking ID: {event._id}
                       </p>
                     </div>
 
+                    {/* Booking Status */}
                     <span
                       className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getStatusStyle(
                         event.status
@@ -338,7 +404,7 @@ export default function ManagerEventsPage() {
                       {event.status.replace("_", " ")}
                     </span>
 
-                    {/* Manager action buttons */}
+                    {/* Manager Actions */}
                     <div className="flex flex-wrap items-center gap-2">
                       {event.status === "pending" && (
                         <button
@@ -362,11 +428,17 @@ export default function ManagerEventsPage() {
                           type="button"
                           disabled={updatingId !== null}
                           onClick={() =>
-                            confirmStatusChange(event, next.label, next.status)
+                            confirmStatusChange(
+                              event,
+                              next.label,
+                              next.status
+                            )
                           }
                           className="rounded-lg bg-green-900 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
                         >
-                          {isUpdating ? "Updating..." : `${next.label} →`}
+                          {isUpdating
+                            ? "Updating..."
+                            : `${next.label} →`}
                         </button>
                       )}
 
@@ -378,6 +450,7 @@ export default function ManagerEventsPage() {
                     </div>
                   </div>
 
+                  {/* Card Details */}
                   <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-3">
 
                     {/* Event Details */}
@@ -393,7 +466,8 @@ export default function ManagerEventsPage() {
                         </p>
 
                         <p>
-                          <strong>Guests:</strong> {event.guestCount}
+                          <strong>Guests:</strong>{" "}
+                          {event.guestCount}
                         </p>
 
                         <p>
@@ -438,19 +512,61 @@ export default function ManagerEventsPage() {
                     {/* Payment Details */}
                     <div>
                       <h4 className="mb-3 font-semibold text-gray-800">
-                        Booking Amount
+                        Payment Details
                       </h4>
 
-                      <p className="text-sm text-gray-600">
-                        <strong>Total Amount:</strong>
-                      </p>
+                      <div className="space-y-3 text-sm text-gray-600">
+                        {/* Total Amount */}
+                        <div>
+                          <p className="font-medium">Total Amount</p>
 
-                      <p className="mt-2 text-2xl font-bold text-gray-900">
-                        {formatAmount(event.totalAmount)}
-                      </p>
+                          <p className="mt-1 text-2xl font-bold text-gray-900">
+                            {formatAmount(event.totalAmount)}
+                          </p>
+                        </div>
+
+                        {/* Payment Status */}
+                        <div>
+                          <p className="font-medium">Payment Status</p>
+
+                          <span
+                            className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${getPaymentStatusStyle(
+                              paymentStatus
+                            )}`}
+                          >
+                            {paymentStatus}
+                          </span>
+                        </div>
+
+                        {/* Paid Amount */}
+                        <div>
+                          <p className="font-medium">Paid Amount</p>
+
+                          <p className="mt-1 font-semibold text-green-700">
+                            {formatAmount(paidAmount)}
+                          </p>
+                        </div>
+
+                        {/* Payment Method */}
+                        {event.payment?.gateway && (
+                          <p>
+                            <strong>Payment Method:</strong>{" "}
+                            {event.payment.gateway}
+                          </p>
+                        )}
+
+                        {/* Payment Date */}
+                        {event.payment?.paidAt && (
+                          <p>
+                            <strong>Paid At:</strong>{" "}
+                            {formatDate(event.payment.paidAt)}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
+                  {/* Special Requirements */}
                   {event.specialRequirements && (
                     <div className="border-t border-gray-100 px-6 py-4">
                       <h4 className="mb-2 font-semibold text-gray-800">
