@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
+import { useAuth } from "@/app/context/AuthContext";
 
 type RegistrationRole = "customer" | "cateringManager" | "admin";
 
@@ -27,7 +28,7 @@ const labelClass = "mb-2 block text-sm font-medium";
 
 export default function RegisterPage() {
   const router = useRouter();
-
+const { refreshUser } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -69,70 +70,72 @@ export default function RegisterPage() {
     };
 
     try {
-      // Step 1: Create account
-      await apiRequest<{
-        user: { role: RegistrationRole };
-      }>(
+  await apiRequest(
+    role === "admin"
+      ? "/auth/register-admin"
+      : "/auth/register",
+    {
+      method: "POST",
+      body:
         role === "admin"
-          ? "/auth/register-admin"
-          : "/auth/register",
-        {
-          method: "POST",
-          body:
-            role === "admin"
-              ? {
-                  ...account,
-                  adminCode: adminCode.trim(),
-                }
-              : {
-                  ...account,
-                  role,
-                },
-        }
-      );
-
-      // Catering Manager must wait for Admin approval
-      if (role === "cateringManager") {
-        setSuccess(
-          "Catering Manager account created successfully. Please wait for Admin approval before signing in."
-        );
-
-        setName("");
-        setEmail("");
-        setPassword("");
-        setConfirmPassword("");
-        setAdminCode("");
-        setRole("customer");
-        setLoading(false);
-        return;
-      }
-
-      // Step 2: Login after successful registration
-      // Backend stores JWT in an HttpOnly Cookie.
-      // No localStorage token is needed.
-      const result = await apiRequest<LoginResponse>(
-        "/auth/login",
-        {
-          method: "POST",
-          body: {
-            email: account.email,
-            password,
-          },
-        }
-      );
-
-      // Step 3: Redirect according to account role
-      router.replace(dashboardByRole[result.user.role]);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Registration failed. Please try again."
-      );
-
-      setLoading(false);
+          ? {
+              ...account,
+              adminCode: adminCode.trim(),
+            }
+          : {
+              ...account,
+              role,
+            },
     }
-  };
+  );
+
+  // Catering Manager waits for admin approval.
+  if (role === "cateringManager") {
+    setSuccess(
+      "Account created successfully. Please wait for Admin approval."
+    );
+
+    setName("");
+    setEmail("");
+    setPassword("");
+    setConfirmPassword("");
+    setAdminCode("");
+    setRole("customer");
+
+    return;
+  }
+
+  // Automatically login Customer or Admin.
+  await apiRequest("/auth/login", {
+    method: "POST",
+    body: {
+      email: account.email,
+      password,
+    },
+  });
+
+  // Update AuthContext from the authenticated session.
+  const currentUser = await refreshUser();
+
+  if (!currentUser) {
+    throw new Error(
+      "Account created, but login session could not be verified. Please sign in."
+    );
+  }
+
+  router.replace(
+    dashboardByRole[currentUser.role]
+  );
+
+} catch (err) {
+  setError(
+    err instanceof Error
+      ? err.message
+      : "Registration failed. Please try again."
+  );
+} finally {
+  setLoading(false);
+}
 
   return (
     <main className="min-h-screen bg-[#071C16] px-4 py-12 text-white">

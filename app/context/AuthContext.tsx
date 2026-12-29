@@ -31,7 +31,7 @@ interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
   isAuthenticated: boolean;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<AuthUser | null>;
   logout: () => Promise<void>;
 }
 
@@ -49,10 +49,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Prevent older requests from overwriting newer authentication state.
   const requestId = useRef(0);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     const currentRequestId = ++requestId.current;
 
     setLoading(true);
@@ -62,12 +61,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (currentRequestId === requestId.current) {
         setUser(currentUser);
+        return currentUser;
       }
+
+      return null;
     } catch (error) {
       if (currentRequestId === requestId.current) {
         console.error("Failed to load current user:", error);
         setUser(null);
       }
+
+      return null;
     } finally {
       if (currentRequestId === requestId.current) {
         setLoading(false);
@@ -75,22 +79,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
- useEffect(() => {
-  let isMounted = true;
+ 
 
-  const loadUser = async () => {
-    if (!isMounted) return;
-    await refreshUser();
-  };
-
-  loadUser();
+   useEffect(() => {
+  const timer = setTimeout(() => {
+    void refreshUser();
+  }, 0);
 
   return () => {
-    isMounted = false;
+    clearTimeout(timer);
+    requestId.current++;
   };
 }, [refreshUser]);
+
   const logout = async () => {
-    // Invalidate any pending /auth/me request.
     requestId.current++;
 
     try {
