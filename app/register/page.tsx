@@ -136,6 +136,7 @@ const { refreshUser } = useAuth();
 } finally {
   setLoading(false);
 }
+  }
 
   return (
     <main className="min-h-screen bg-[#071C16] px-4 py-12 text-white">
