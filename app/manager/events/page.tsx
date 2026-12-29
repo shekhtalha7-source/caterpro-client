@@ -35,10 +35,20 @@ interface ManagerEvent {
   } | null;
 }
 
+// The only next step allowed from each status
+const nextStep: Partial<
+  Record<BookingStatus, { label: string; status: BookingStatus }>
+> = {
+  pending: { label: "Accept booking", status: "confirmed" },
+  confirmed: { label: "Start preparation", status: "preparation" },
+  preparation: { label: "Start event", status: "in_progress" },
+  in_progress: { label: "Mark as completed", status: "completed" },
+};
+
 export default function ManagerEventsPage() {
   const { user, loading: authLoading } = useAuth();
-// NEW: Track which booking is being updated
-const [updatingId, setUpdatingId] = useState<string | null>(null);
+  // NEW: Track which booking is being updated
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [events, setEvents] = useState<ManagerEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -65,16 +75,16 @@ const [updatingId, setUpdatingId] = useState<string | null>(null);
   }, []);
 
   useEffect(() => {
-  if (authLoading) return;
+    if (authLoading) return;
 
-  if (!user || user.role !== "cateringManager") return;
+    if (!user || user.role !== "cateringManager") return;
 
-  const timer = setTimeout(() => {
-    void loadEvents();
-  }, 0);
+    const timer = setTimeout(() => {
+      void loadEvents();
+    }, 0);
 
-  return () => clearTimeout(timer);
-}, [user, authLoading, loadEvents]);
+    return () => clearTimeout(timer);
+  }, [user, authLoading, loadEvents]);
 
   // NEW: Only show actual events, excluding rejected and cancelled bookings
   const validEvents = useMemo(() => {
@@ -111,39 +121,50 @@ const [updatingId, setUpdatingId] = useState<string | null>(null);
   }, [validEvents, filter]);
 
   // NEW: Update booking status from Manager account
-const updateEventStatus = async (
-  bookingId: string,
-  newStatus: BookingStatus
-) => {
-  try {
-    setUpdatingId(bookingId);
-    setError("");
+  const updateEventStatus = async (
+    bookingId: string,
+    newStatus: BookingStatus
+  ) => {
+    try {
+      setUpdatingId(bookingId);
+      setError("");
 
-    await apiRequest(`/bookings/${bookingId}/status`, {
-      method: "PATCH",
-      body: {
-        status: newStatus,
-      },
-    });
+      await apiRequest(`/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: {
+          status: newStatus,
+        },
+      });
 
-    // Update the event immediately in the UI
-    setEvents((currentEvents) =>
-      currentEvents.map((event) =>
-        event._id === bookingId
-          ? { ...event, status: newStatus }
-          : event
-      )
-    );
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Failed to update booking status."
-    );
-  } finally {
-    setUpdatingId(null);
-  }
-};
+      // Update the event immediately in the UI
+      setEvents((currentEvents) =>
+        currentEvents.map((event) =>
+          event._id === bookingId
+            ? { ...event, status: newStatus }
+            : event
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update booking status."
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  // Ask before changing, to prevent mistaken clicks
+  const confirmStatusChange = (
+    event: ManagerEvent,
+    label: string,
+    newStatus: BookingStatus
+  ) => {
+    if (window.confirm(`${label}: "${event.packageName}"?`)) {
+      void updateEventStatus(event._id, newStatus);
+    }
+  };
 
   const formatDate = (date: string) =>
     new Date(date).toLocaleDateString("en-BD", {
@@ -232,9 +253,11 @@ const updateEventStatus = async (
             <p className="text-sm text-gray-500">Upcoming Events</p>
             <h2 className="mt-2 text-3xl font-bold text-blue-600">
               {validEvents.filter(
-                (event) => new Date(event.eventDate) >= new Date(
-                  new Date().setHours(0, 0, 0, 0)
-                )
+                (event) =>
+                  event.status !== "completed" &&
+                  new Date(event.eventDate) >= new Date(
+                    new Date().setHours(0, 0, 0, 0)
+                  )
               ).length}
             </h2>
           </div>
@@ -288,151 +311,160 @@ const updateEventStatus = async (
         {/* Event Cards */}
         {!loading && filteredEvents.length > 0 && (
           <div className="space-y-5">
-            {filteredEvents.map((event) => (
-              <div
-                key={event._id}
-                className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-900">
-                      {event.packageName}
-                    </h3>
-                    <p className="mt-1 text-xs text-gray-500">
-                      Booking ID: {event._id}
-                    </p>
-                  </div>
+            {filteredEvents.map((event) => {
+              const next = nextStep[event.status];
+              const isUpdating = updatingId === event._id;
 
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getStatusStyle(
-                      event.status
-                    )}`}
-                  >
-                    {event.status.replace("_", " ")}
-                  </span>
-                  {/* NEW: Manager can update booking status */}
-<div className="flex items-center gap-2">
-  <label
-    htmlFor={`status-${event._id}`}
-    className="text-sm font-medium text-gray-600"
-  >
-    Update Status:
-  </label>
-
-  <select
-    id={`status-${event._id}`}
-    value={event.status}
-    disabled={updatingId === event._id}
-    onChange={(e) =>
-      void updateEventStatus(
-        event._id,
-        e.target.value as BookingStatus
-      )
-    }
-    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 disabled:opacity-50"
-  >
-    <option value="pending">Pending</option>
-    <option value="confirmed">Confirmed</option>
-    <option value="rejected">Rejected</option>
-    <option value="preparation">Preparation</option>
-    <option value="in_progress">In Progress</option>
-    <option value="completed">Completed</option>
-  </select>
-
-  {updatingId === event._id && (
-    <span className="text-xs text-blue-600">
-      Updating...
-    </span>
-  )}
-</div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-3">
-
-                  {/* Event Details */}
-                  <div>
-                    <h4 className="mb-3 font-semibold text-gray-800">
-                      Event Details
-                    </h4>
-
-                    <div className="space-y-2 text-sm text-gray-600">
-                      <p>
-                        <strong>Date:</strong>{" "}
-                        {formatDate(event.eventDate)}
+              return (
+                <div
+                  key={event._id}
+                  className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        {event.packageName}
+                      </h3>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Booking ID: {event._id}
                       </p>
+                    </div>
 
-                      <p>
-                        <strong>Guests:</strong> {event.guestCount}
-                      </p>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getStatusStyle(
+                        event.status
+                      )}`}
+                    >
+                      {event.status.replace("_", " ")}
+                    </span>
 
-                      <p>
-                        <strong>Location:</strong>{" "}
-                        {event.eventLocation.address},{" "}
-                        {event.eventLocation.city}
-                      </p>
+                    {/* Manager action buttons */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {event.status === "pending" && (
+                        <button
+                          type="button"
+                          disabled={updatingId !== null}
+                          onClick={() =>
+                            confirmStatusChange(
+                              event,
+                              "Reject booking",
+                              "rejected"
+                            )
+                          }
+                          className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      )}
 
-                      {event.eventLocation.additionalDetails && (
-                        <p>
-                          <strong>Additional Details:</strong>{" "}
-                          {event.eventLocation.additionalDetails}
-                        </p>
+                      {next && (
+                        <button
+                          type="button"
+                          disabled={updatingId !== null}
+                          onClick={() =>
+                            confirmStatusChange(event, next.label, next.status)
+                          }
+                          className="rounded-lg bg-green-900 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+                        >
+                          {isUpdating ? "Updating..." : `${next.label} →`}
+                        </button>
+                      )}
+
+                      {event.status === "completed" && (
+                        <span className="text-sm text-gray-500">
+                          No further action needed
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Customer Details */}
-                  <div>
-                    <h4 className="mb-3 font-semibold text-gray-800">
-                      Customer Information
-                    </h4>
+                  <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-3">
 
-                    <div className="space-y-2 text-sm text-gray-600">
-                      <p>
-                        <strong>Name:</strong>{" "}
-                        {event.customer?.name || "Not available"}
+                    {/* Event Details */}
+                    <div>
+                      <h4 className="mb-3 font-semibold text-gray-800">
+                        Event Details
+                      </h4>
+
+                      <div className="space-y-2 text-sm text-gray-600">
+                        <p>
+                          <strong>Date:</strong>{" "}
+                          {formatDate(event.eventDate)}
+                        </p>
+
+                        <p>
+                          <strong>Guests:</strong> {event.guestCount}
+                        </p>
+
+                        <p>
+                          <strong>Location:</strong>{" "}
+                          {event.eventLocation.address},{" "}
+                          {event.eventLocation.city}
+                        </p>
+
+                        {event.eventLocation.additionalDetails && (
+                          <p>
+                            <strong>Additional Details:</strong>{" "}
+                            {event.eventLocation.additionalDetails}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Customer Details */}
+                    <div>
+                      <h4 className="mb-3 font-semibold text-gray-800">
+                        Customer Information
+                      </h4>
+
+                      <div className="space-y-2 text-sm text-gray-600">
+                        <p>
+                          <strong>Name:</strong>{" "}
+                          {event.customer?.name || "Not available"}
+                        </p>
+
+                        <p>
+                          <strong>Email:</strong>{" "}
+                          {event.customer?.email || "Not available"}
+                        </p>
+
+                        <p>
+                          <strong>Phone:</strong>{" "}
+                          {event.customer?.phone || "Not provided"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Payment Details */}
+                    <div>
+                      <h4 className="mb-3 font-semibold text-gray-800">
+                        Booking Amount
+                      </h4>
+
+                      <p className="text-sm text-gray-600">
+                        <strong>Total Amount:</strong>
                       </p>
 
-                      <p>
-                        <strong>Email:</strong>{" "}
-                        {event.customer?.email || "Not available"}
-                      </p>
-
-                      <p>
-                        <strong>Phone:</strong>{" "}
-                        {event.customer?.phone || "Not provided"}
+                      <p className="mt-2 text-2xl font-bold text-gray-900">
+                        {formatAmount(event.totalAmount)}
                       </p>
                     </div>
                   </div>
 
-                  {/* Payment Details */}
-                  <div>
-                    <h4 className="mb-3 font-semibold text-gray-800">
-                      Booking Amount
-                    </h4>
+                  {event.specialRequirements && (
+                    <div className="border-t border-gray-100 px-6 py-4">
+                      <h4 className="mb-2 font-semibold text-gray-800">
+                        Special Requirements
+                      </h4>
 
-                    <p className="text-sm text-gray-600">
-                      <strong>Total Amount:</strong>
-                    </p>
-
-                    <p className="mt-2 text-2xl font-bold text-gray-900">
-                      {formatAmount(event.totalAmount)}
-                    </p>
-                  </div>
+                      <p className="text-sm text-gray-600">
+                        {event.specialRequirements}
+                      </p>
+                    </div>
+                  )}
                 </div>
-
-                {event.specialRequirements && (
-                  <div className="border-t border-gray-100 px-6 py-4">
-                    <h4 className="mb-2 font-semibold text-gray-800">
-                      Special Requirements
-                    </h4>
-
-                    <p className="text-sm text-gray-600">
-                      {event.specialRequirements}
-                    </p>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
