@@ -7,6 +7,7 @@ import {
   FaCcAmex, FaCcDiscover, FaCcMastercard, FaCcVisa,
   FaFacebook, FaInstagram, FaLinkedin, FaXTwitter, FaYoutube,
 } from "react-icons/fa6";
+import Image from "next/image";
 
 const quickLinks = [
   ["Home", "/"],
@@ -62,7 +63,12 @@ export default function Footer() {
       <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1.8fr_2fr]">
         <div>
           <Link href="/" className="flex items-center gap-2 text-2xl font-bold text-white">
-            <ChefHat className="h-8 w-8 text-yellow-500" />
+           <Image src="/Logocaterpro.webp"
+                  alt="CaterPro Logo"
+                  width={100}
+                  height={10}
+                  priority
+                  className="h-full w-full scale-[1.2] object-contain [mask-image:radial-gradient(circle,#000_55%,transparent_80%)]"/>
             <span>Cater<span className="text-yellow-500">Pro</span></span>
           </Link>
           <p className="mt-4 text-sm leading-relaxed text-gray-400">

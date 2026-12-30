@@ -1,10 +1,13 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/app/context/AuthContext";
+import PackageFinder, {
+  emptyFilters,
+  filterPackages,
+} from "../components/shared/PackageFinder";
 
 interface MenuItem {
   name: string;
@@ -40,6 +43,10 @@ export default function ServicesPage() {
   const [favoriteLoading, setFavoriteLoading] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
+
+  // NEW: Search and filter
+  const [filters, setFilters] = useState(emptyFilters);
+  const visiblePackages = filterPackages(packages, filters, favoriteIds);
 
   // Load Packages
   useEffect(() => {
@@ -164,7 +171,7 @@ export default function ServicesPage() {
     <main className="min-h-screen bg-[#071C16] text-white">
 
       {/* Page Header */}
-      <section className="border-b border-white/10 bg-[#0D2920] px-6 py-16 text-center">
+      <section className="border-b border-white/10 bg-[#0D2920] px-6 py-10 text-center">
         <p className="text-sm tracking-[0.25em] text-[#D9B76E]">
           CATERPRO SERVICES
         </p>
@@ -187,6 +194,23 @@ export default function ServicesPage() {
           <div className="mb-6 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
             {favoriteError}
           </div>
+        )}
+
+        {/* NEW: Search Segment */}
+        {!loading && !error && packages.length > 0 && (
+          <>
+            <PackageFinder
+              filters={filters}
+              setFilters={setFilters}
+              isCustomer={user?.role === "customer"}
+            />
+
+            {visiblePackages.length === 0 && (
+              <p className="text-center text-gray-400">
+                No package found. Try another word or price.
+              </p>
+            )}
+          </>
         )}
 
         {loading ? (
@@ -218,7 +242,7 @@ export default function ServicesPage() {
         ) : (
           <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
 
-            {packages.map((item) => {
+            {visiblePackages.map((item) => {
               const isFavorite = favoriteIds.includes(item._id);
               const isProcessing = processingId === item._id;
 
