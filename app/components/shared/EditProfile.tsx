@@ -54,7 +54,7 @@ export default function EditProfile() {
       if (newName !== user?.name) {
         await apiRequest("/auth/me", {
           method: "PATCH",
-          body: { name: newName },
+          body: { name: newName , email : newEmail },
         });
       }
 
