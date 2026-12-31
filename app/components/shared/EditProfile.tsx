@@ -6,8 +6,6 @@ import { apiRequest } from "@/lib/api";
 
 export default function EditProfile() {
   const { user, refreshUser } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -15,8 +13,6 @@ export default function EditProfile() {
 
   const openForm = () => {
     setName(user?.name || "");
-    setEmail(user?.email || "");
-    setPassword("");
     setSaving(false);
     setError("");
     setEditing(true);
@@ -31,41 +27,19 @@ export default function EditProfile() {
       return;
     }
 
-    const newEmail = email.trim().toLowerCase();
-    const emailChanged = newEmail !== (user?.email || "").toLowerCase();
-
-    if (emailChanged && !password) {
-      setError("Enter your current password to change your email.");
-      return;
-    }
-
     setSaving(true);
     setError("");
 
     try {
-      // Email goes first: if the password is wrong, nothing is changed
-      if (emailChanged) {
-        await apiRequest("/auth/change-email", {
-          method: "POST",
-          body: { newEmail, currentPassword: password },
-        });
-      }
-
-      if (newName !== user?.name) {
-        await apiRequest("/auth/me", {
-          method: "PATCH",
-          body: { name: newName  },
-        });
-      }
-
-      if (emailChanged) {
-        window.alert("Check your new email and click the link within 15 minutes.");
-      }
+      await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: { name: newName },
+      });
 
       setEditing(false);
       await refreshUser();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update your profile.");
+      setError(err instanceof Error ? err.message : "Could not update your name.");
       setSaving(false);
     }
   };
@@ -77,7 +51,7 @@ export default function EditProfile() {
         onClick={openForm}
         className="rounded-lg border border-green-600 px-5 py-3 text-sm font-semibold text-green-700 transition hover:bg-green-50"
       >
-        Edit Profile
+        Edit Name
       </button>
     );
   }
@@ -94,31 +68,6 @@ export default function EditProfile() {
           className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
         />
       </label>
-
-      <label className="block text-sm font-semibold text-gray-700">
-        Email
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
-        />
-      </label>
-
-      {email.trim().toLowerCase() !== (user?.email || "").toLowerCase() && (
-        <label className="block text-sm font-semibold text-gray-700">
-          Current Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-            className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
-          />
-        </label>
-      )}
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
