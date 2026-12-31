@@ -1,117 +1,121 @@
 "use client";
 
-// The values the customer chooses
-export interface Filters {
-  search: string;
-  maxPrice: string;
-  sort: string;
-  favoritesOnly: boolean;
-}
+import { useState, type FormEvent } from "react";
+import { useAuth } from "@/app/context/AuthContext";
+import { apiRequest } from "@/lib/api";
 
-export const emptyFilters: Filters = {
-  search: "",
-  maxPrice: "",
-  sort: "",
-  favoritesOnly: false,
-};
+export default function EditProfile({ currentName }: { currentName: string }) {
+  const { user, refreshUser } = useAuth();
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(currentName);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-interface Package {
-  _id: string;
-  name: string;
-  description: string;
-  pricePerPerson: number;
-  menuItems?: { name: string }[];
-}
+  const openForm = () => {
+    setName(currentName);
+    setPhone(user?.phone || "");
+    setAddress(user?.address || "");
+    setSaving(false);
+    setError("");
+    setEditing(true);
+  };
 
-// Returns only the packages that match
-export function filterPackages<T extends Package>(
-  packages: T[],
-  filters: Filters,
-  favoriteIds: string[]
-) {
-  const search = filters.search.trim().toLowerCase();
+  const handleSave = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const newName = name.trim();
 
-  const result = packages.filter((item) => {
-    const foods = item.menuItems?.map((menu) => menu.name).join(" ") ?? "";
-    const text = `${item.name} ${item.description} ${foods}`.toLowerCase();
+    if (newName.length < 2) {
+      setError("Name must have at least 2 characters.");
+      return;
+    }
 
-    if (!text.includes(search)) return false;
-    if (filters.maxPrice && item.pricePerPerson > Number(filters.maxPrice)) return false;
-    if (filters.favoritesOnly && !favoriteIds.includes(item._id)) return false;
-    return true;
-  });
+    setSaving(true);
+    setError("");
 
-  if (filters.sort === "low") result.sort((a, b) => a.pricePerPerson - b.pricePerPerson);
-  if (filters.sort === "high") result.sort((a, b) => b.pricePerPerson - a.pricePerPerson);
+    try {
+      await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: newName,
+          phone: phone.trim(),
+          address: address.trim(),
+        }),
+      });
 
-  return result;
-}
+      setEditing(false);
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update your profile.");
+      setSaving(false);
+    }
+  };
 
-interface Props {
-  filters: Filters;
-  setFilters: (filters: Filters) => void;
-  isCustomer: boolean;
-}
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={openForm}
+        className="rounded-lg border border-green-600 px-5 py-3 text-sm font-semibold text-green-700 transition hover:bg-green-50"
+      >
+        Edit Profile
+      </button>
+    );
+  }
 
-const inputStyle =
-  "w-full rounded-lg border border-white/15 bg-[#071C16] px-4 py-3 text-white focus:border-[#D9B76E] focus:outline-none";
-
-// The search bar
-export default function PackageFinder({ filters, setFilters, isCustomer }: Props) {
   return (
-    <div className="mb-8">
-      <div className="grid gap-3 md:grid-cols-3">
+    <form onSubmit={handleSave} className="w-full max-w-md space-y-3">
+      <label className="block text-sm font-semibold text-gray-700">
+        Full Name
         <input
-          type="search"
-          placeholder="Search package or food"
-          aria-label="Search package or food"
-          value={filters.search}
-          onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-          className={inputStyle}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          required
+          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
         />
+      </label>
 
+      <label className="block text-sm font-semibold text-gray-700">
+        Phone
         <input
-          type="number"
-          min="0"
-          placeholder="Max price per person (৳)"
-          aria-label="Max price per person"
-          value={filters.maxPrice}
-          onChange={(e) => setFilters({ ...filters, maxPrice: e.target.value })}
-          className={inputStyle}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          maxLength={20}
+          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
         />
+      </label>
 
-        <select
-          aria-label="Sort by price"
-          value={filters.sort}
-          onChange={(e) => setFilters({ ...filters, sort: e.target.value })}
-          className={inputStyle}
+      <label className="block text-sm font-semibold text-gray-700">
+        Address
+        <input
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          maxLength={200}
+          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
+        />
+      </label>
+
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+      <div className="flex gap-3">
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
         >
-          <option value="">Sort by</option>
-          <option value="low">Price: low to high</option>
-          <option value="high">Price: high to low</option>
-        </select>
-      </div>
-
-      <div className="mt-4 flex gap-6 text-sm text-gray-400">
-        {isCustomer && (
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={filters.favoritesOnly}
-              onChange={(e) => setFilters({ ...filters, favoritesOnly: e.target.checked })}
-            />
-            My favorites only
-          </label>
-        )}
-
+          {saving ? "Saving..." : "Save"}
+        </button>
         <button
           type="button"
-          onClick={() => setFilters(emptyFilters)}
-          className="text-[#D9B76E] underline"
+          disabled={saving}
+          onClick={() => setEditing(false)}
+          className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
         >
-          Clear
+          Cancel
         </button>
       </div>
-    </div>
+    </form>
   );
 }
