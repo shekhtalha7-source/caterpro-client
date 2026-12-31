@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/app/context/AuthContext";
+import EditProfile from "../../components/shared/EditProfile";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -109,7 +110,8 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="mt-6 border-t border-gray-100 pt-5">
+            <div className="mt-6 flex flex-wrap items-start gap-3 border-t border-gray-100 pt-5">
+               <EditProfile currentName={user.name || ""} />
               <Link
                 href="/profile"
                 className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
