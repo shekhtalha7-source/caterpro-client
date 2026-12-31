@@ -1,10 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-// Change this path if your Better Auth client is in another file
-import { authClient } from "@/lib/auth-client";
+import { useAuth } from "@/app/context/AuthContext";
+import { apiRequest } from "@/lib/api";
 
 export default function EditProfile({ currentName }: { currentName: string }) {
+  const { user, refreshUser } = useAuth();
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(currentName);
   const [saving, setSaving] = useState(false);
@@ -12,6 +15,9 @@ export default function EditProfile({ currentName }: { currentName: string }) {
 
   const openForm = () => {
     setName(currentName);
+    setPhone(user?.phone || "");
+    setAddress(user?.address || "");
+    setSaving(false);
     setError("");
     setEditing(true);
   };
@@ -29,17 +35,19 @@ export default function EditProfile({ currentName }: { currentName: string }) {
     setError("");
 
     try {
-      const result = await authClient.updateUser({ name: newName });
+      await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: newName,
+          phone: phone.trim(),
+          address: address.trim(),
+        }),
+      });
 
-      if (result.error) {
-        setError(result.error.message || "Could not update your profile.");
-        setSaving(false);
-        return;
-      }
-
-      window.location.reload();
-    } catch {
-      setError("Cannot connect to the server. Please try again.");
+      setEditing(false);
+      await refreshUser();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update your profile.");
       setSaving(false);
     }
   };
@@ -65,6 +73,26 @@ export default function EditProfile({ currentName }: { currentName: string }) {
           onChange={(e) => setName(e.target.value)}
           maxLength={60}
           required
+          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
+        />
+      </label>
+
+      <label className="block text-sm font-semibold text-gray-700">
+        Phone
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          maxLength={20}
+          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
+        />
+      </label>
+
+      <label className="block text-sm font-semibold text-gray-700">
+        Address
+        <input
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          maxLength={200}
           className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
         />
       </label>
