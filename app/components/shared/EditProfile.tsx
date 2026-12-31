@@ -4,19 +4,17 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { apiRequest } from "@/lib/api";
 
-export default function EditProfile({ currentName }: { currentName: string }) {
+export default function EditProfile() {
   const { user, refreshUser } = useAuth();
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [email, setEmail] = useState("");
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(currentName);
+  const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const openForm = () => {
-    setName(currentName);
-    setPhone(user?.phone || "");
-    setAddress(user?.address || "");
+    setName(user?.name || "");
+    setEmail(user?.email || "");
     setSaving(false);
     setError("");
     setEditing(true);
@@ -39,8 +37,7 @@ export default function EditProfile({ currentName }: { currentName: string }) {
         method: "PATCH",
         body: JSON.stringify({
           name: newName,
-          phone: phone.trim(),
-          address: address.trim(),
+          email: email.trim().toLowerCase(),
         }),
       });
 
@@ -78,21 +75,12 @@ export default function EditProfile({ currentName }: { currentName: string }) {
       </label>
 
       <label className="block text-sm font-semibold text-gray-700">
-        Phone
+        Email
         <input
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          maxLength={20}
-          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
-        />
-      </label>
-
-      <label className="block text-sm font-semibold text-gray-700">
-        Address
-        <input
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          maxLength={200}
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
           className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
         />
       </label>

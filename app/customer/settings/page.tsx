@@ -111,7 +111,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="mt-6 flex flex-wrap items-start gap-3 border-t border-gray-100 pt-5">
-               <EditProfile currentName={user.name || ""} />
+               <EditProfile />
               <Link
                 href="/profile"
                 className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-700"
