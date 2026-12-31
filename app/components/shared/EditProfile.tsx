@@ -47,14 +47,14 @@ export default function EditProfile() {
       if (emailChanged) {
         await apiRequest("/auth/change-email", {
           method: "POST",
-          body: JSON.stringify({ newEmail, currentPassword: password }),
+          body: { newEmail, currentPassword: password },
         });
       }
 
       if (newName !== user?.name) {
         await apiRequest("/auth/me", {
           method: "PATCH",
-          body: JSON.stringify({ name: newName }),
+          body: { name: newName },
         });
       }
 
