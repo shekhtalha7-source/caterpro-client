@@ -1,121 +1,134 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useAuth } from "@/app/context/AuthContext";
-import { apiRequest } from "@/lib/api";
+import type { Dispatch, SetStateAction } from "react";
 
-export default function EditProfile({ currentName }: { currentName: string }) {
-  const { user, refreshUser } = useAuth();
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(currentName);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+export interface PackageFilters {
+  search: string;
+  maxPrice: string;
+  sort: "default" | "low" | "high";
+  favoritesOnly: boolean;
+}
 
-  const openForm = () => {
-    setName(currentName);
-    setPhone(user?.phone || "");
-    setAddress(user?.address || "");
-    setSaving(false);
-    setError("");
-    setEditing(true);
-  };
+export const emptyFilters: PackageFilters = {
+  search: "",
+  maxPrice: "",
+  sort: "default",
+  favoritesOnly: false,
+};
 
-  const handleSave = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const newName = name.trim();
+interface SearchablePackage {
+  _id: string;
+  name: string;
+  description?: string;
+  pricePerPerson: number;
+  menuItems?: { name: string }[];
+}
 
-    if (newName.length < 2) {
-      setError("Name must have at least 2 characters.");
-      return;
-    }
+export function filterPackages<T extends SearchablePackage>(
+  packages: T[],
+  filters: PackageFilters,
+  favoriteIds: string[]
+): T[] {
+  const word = filters.search.trim().toLowerCase();
+  const maxPrice = Number(filters.maxPrice);
 
-    setSaving(true);
-    setError("");
+  const result = packages.filter((item) => {
+    const text = [
+      item.name,
+      item.description ?? "",
+      ...(item.menuItems ?? []).map((menu) => menu.name),
+    ]
+      .join(" ")
+      .toLowerCase();
 
-    try {
-      await apiRequest("/auth/me", {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: newName,
-          phone: phone.trim(),
-          address: address.trim(),
-        }),
-      });
+    if (word && !text.includes(word)) return false;
+    if (maxPrice > 0 && item.pricePerPerson > maxPrice) return false;
+    if (filters.favoritesOnly && !favoriteIds.includes(item._id)) return false;
+    return true;
+  });
 
-      setEditing(false);
-      await refreshUser();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update your profile.");
-      setSaving(false);
-    }
-  };
-
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={openForm}
-        className="rounded-lg border border-green-600 px-5 py-3 text-sm font-semibold text-green-700 transition hover:bg-green-50"
-      >
-        Edit Profile
-      </button>
-    );
+  if (filters.sort === "low") {
+    result.sort((a, b) => a.pricePerPerson - b.pricePerPerson);
+  }
+  if (filters.sort === "high") {
+    result.sort((a, b) => b.pricePerPerson - a.pricePerPerson);
   }
 
+  return result;
+}
+
+interface PackageFinderProps {
+  filters: PackageFilters;
+  setFilters: Dispatch<SetStateAction<PackageFilters>>;
+  isCustomer: boolean;
+}
+
+const inputClass =
+  "w-full rounded-lg border border-white/15 bg-[#071C16] px-4 py-3 text-sm text-white placeholder:text-gray-500 focus:border-[#D9B76E] focus:outline-none";
+
+export default function PackageFinder({
+  filters,
+  setFilters,
+  isCustomer,
+}: PackageFinderProps) {
+  const update = (changes: Partial<PackageFilters>) =>
+    setFilters((previous) => ({ ...previous, ...changes }));
+
   return (
-    <form onSubmit={handleSave} className="w-full max-w-md space-y-3">
-      <label className="block text-sm font-semibold text-gray-700">
-        Full Name
+    <div className="mb-8 rounded-2xl border border-[#D9B76E]/20 bg-[#0D2920] p-5">
+      <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto]">
         <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={60}
-          required
-          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
+          type="search"
+          value={filters.search}
+          onChange={(e) => update({ search: e.target.value })}
+          placeholder="Search package or menu"
+          aria-label="Search package or menu"
+          className={inputClass}
         />
-      </label>
 
-      <label className="block text-sm font-semibold text-gray-700">
-        Phone
         <input
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          maxLength={20}
-          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
+          type="number"
+          min="0"
+          value={filters.maxPrice}
+          onChange={(e) => update({ maxPrice: e.target.value })}
+          placeholder="Max price (৳)"
+          aria-label="Maximum price per person"
+          className={inputClass}
         />
-      </label>
 
-      <label className="block text-sm font-semibold text-gray-700">
-        Address
-        <input
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          maxLength={200}
-          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-green-600 focus:outline-none"
-        />
-      </label>
-
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
+        <select
+          value={filters.sort}
+          onChange={(e) =>
+            update({ sort: e.target.value as PackageFilters["sort"] })
+          }
+          aria-label="Sort packages"
+          className={inputClass}
         >
-          {saving ? "Saving..." : "Save"}
-        </button>
+          <option value="default">Default order</option>
+          <option value="low">Price: low to high</option>
+          <option value="high">Price: high to low</option>
+        </select>
+
         <button
           type="button"
-          disabled={saving}
-          onClick={() => setEditing(false)}
-          className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+          onClick={() => setFilters(emptyFilters)}
+          className="rounded-lg border border-[#D9B76E]/40 px-5 py-3 text-sm font-semibold text-[#D9B76E] hover:bg-[#D9B76E]/10"
         >
-          Cancel
+          Clear
         </button>
       </div>
-    </form>
+
+      {isCustomer && (
+        <label className="mt-4 flex w-fit items-center gap-2 text-sm text-gray-300">
+          <input
+            type="checkbox"
+            checked={filters.favoritesOnly}
+            onChange={(e) => update({ favoritesOnly: e.target.checked })}
+            className="accent-[#D9B76E]"
+          />
+          Show only my favorites
+        </label>
+      )}
+    </div>
   );
 }
