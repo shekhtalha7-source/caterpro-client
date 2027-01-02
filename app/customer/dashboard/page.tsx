@@ -34,6 +34,14 @@ interface Booking {
   status: BookingStatus;
   createdAt: string;
 }
+interface Payment {
+  bookingId: string;
+  status: "pending" | "paid" | "failed" | "refunded";
+}
+
+interface Review {
+  bookingId: string;
+}
 
 export default function CustomerDashboardPage() {
   const router = useRouter();
@@ -45,6 +53,14 @@ export default function CustomerDashboardPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(true);
   const [bookingError, setBookingError] = useState("");
+
+  // Payment and review states
+const [payments, setPayments] = useState<Payment[]>([]);
+const [reviews, setReviews] = useState<Review[]>([]);
+const [reviewRatings, setReviewRatings] = useState<Record<string, number>>({});
+const [reviewComments, setReviewComments] = useState<Record<string, string>>({});
+const [submittingReviewId, setSubmittingReviewId] = useState<string | null>(null);
+const [reviewError, setReviewError] = useState("");
 
   // UPDATED: Role-based redirect
   useEffect(() => {
@@ -101,6 +117,44 @@ export default function CustomerDashboardPage() {
       isMounted = false;
     };
   }, [loading, user?.role]);
+
+  // Load customer's payments and submitted reviews
+useEffect(() => {
+  if (loading || user?.role !== "customer") return;
+
+  let isMounted = true;
+
+  const loadPaymentAndReviews = async () => {
+    const [paymentResult, reviewResult] = await Promise.allSettled([
+      apiRequest<Payment[]>("/payments/my-payments"),
+      apiRequest<Review[]>("/reviews/my-reviews"),
+    ]);
+
+    if (!isMounted) return;
+
+    if (paymentResult.status === "fulfilled") {
+      setPayments(
+        Array.isArray(paymentResult.value) ? paymentResult.value : []
+      );
+    } else {
+      console.error("Failed to load payments:", paymentResult.reason);
+    }
+
+    if (reviewResult.status === "fulfilled") {
+      setReviews(
+        Array.isArray(reviewResult.value) ? reviewResult.value : []
+      );
+    } else {
+      console.error("Failed to load reviews:", reviewResult.reason);
+    }
+  };
+
+  void loadPaymentAndReviews();
+
+  return () => {
+    isMounted = false;
+  };
+}, [loading, user?.role]);
 
   // Loading and redirect screen
   if (loading || !user || user.role !== "customer") {
@@ -181,6 +235,61 @@ export default function CustomerDashboardPage() {
   const formatAmount = (amount: number) => {
     return `৳${Number(amount).toLocaleString("en-BD")}`;
   };
+// SubmitReview function
+  const handleSubmitReview = async (bookingId: string) => {
+  const rating = reviewRatings[bookingId] || 0;
+  const comment = (reviewComments[bookingId] || "").trim();
+
+  if (rating < 1 || rating > 5) {
+    setReviewError("Please select a rating from 1 to 5 stars.");
+    return;
+  }
+
+  if (!comment) {
+    setReviewError("Please write your review.");
+    return;
+  }
+
+  if (comment.length > 1000) {
+    setReviewError("Review comment cannot exceed 1000 characters.");
+    return;
+  }
+
+  try {
+    setSubmittingReviewId(bookingId);
+    setReviewError("");
+
+    await apiRequest("/reviews", {
+      method: "POST",
+      body: JSON.stringify({
+        bookingId,
+        rating,
+        comment,
+      }),
+    });
+
+    // Mark this booking as reviewed
+    setReviews((previous) => [...previous, { bookingId }]);
+
+    setReviewRatings((previous) => ({
+      ...previous,
+      [bookingId]: 0,
+    }));
+
+    setReviewComments((previous) => ({
+      ...previous,
+      [bookingId]: "",
+    }));
+  } catch (error) {
+    setReviewError(
+      error instanceof Error
+        ? error.message
+        : "Failed to submit review."
+    );
+  } finally {
+    setSubmittingReviewId(null);
+  }
+};
 
   // UPDATED: Custom JWT logout
   const handleLogout = async () => {
@@ -354,6 +463,124 @@ export default function CustomerDashboardPage() {
                       </p>
 
                     </div>
+
+
+                    ---------------
+
+                    {/* Review Section */}
+{(() => {
+  const payment = payments.find(
+    (item) => item.bookingId === booking._id
+  );
+
+  const alreadyReviewed = reviews.some(
+    (review) => review.bookingId === booking._id
+  );
+
+  const canReview =
+    booking.status === "completed" &&
+    payment?.status === "paid";
+
+  if (!canReview) return null;
+
+  if (alreadyReviewed) {
+    return (
+      <div className="mt-5 border-t border-white/10 pt-4">
+        <p className="font-semibold text-green-400">
+          ✓ Review Submitted
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-5 border-t border-white/10 pt-5">
+      <h4 className="text-lg font-bold text-[#D9B76E]">
+        Write Your Review
+      </h4>
+
+      <p className="mt-2 text-sm text-gray-400">
+        Share your experience with this catering package.
+      </p>
+
+      {/* Star Rating */}
+      <div className="mt-4">
+        <p className="mb-2 text-sm font-medium text-gray-300">
+          Rating
+        </p>
+
+        <div className="flex gap-2">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <button
+              key={star}
+              type="button"
+              onClick={() =>
+                setReviewRatings((previous) => ({
+                  ...previous,
+                  [booking._id]: star,
+                }))
+              }
+              aria-label={`Rate ${star} out of 5 stars`}
+              className={`text-3xl transition ${
+                star <= (reviewRatings[booking._id] || 0)
+                  ? "text-[#D9B76E]"
+                  : "text-gray-600"
+              }`}
+            >
+              ★
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Comment */}
+      <div className="mt-4">
+        <label
+          htmlFor={`review-${booking._id}`}
+          className="mb-2 block text-sm font-medium text-gray-300"
+        >
+          Your Comment
+        </label>
+
+        <textarea
+          id={`review-${booking._id}`}
+          value={reviewComments[booking._id] || ""}
+          onChange={(event) =>
+            setReviewComments((previous) => ({
+              ...previous,
+              [booking._id]: event.target.value,
+            }))
+          }
+          placeholder="Share your experience..."
+          maxLength={1000}
+          rows={4}
+          className="w-full rounded-xl border border-white/10 bg-[#071C16] p-4 text-white outline-none focus:border-[#D9B76E]"
+        />
+
+        <p className="mt-1 text-right text-xs text-gray-500">
+          {(reviewComments[booking._id] || "").length}/1000
+        </p>
+      </div>
+
+      {reviewError && (
+        <p role="alert" className="mt-3 text-sm text-red-400">
+          {reviewError}
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={() => handleSubmitReview(booking._id)}
+        disabled={submittingReviewId === booking._id}
+        className="mt-4 rounded-lg bg-[#D9B76E] px-6 py-3 font-semibold text-[#071C16] transition hover:bg-[#E8C985] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {submittingReviewId === booking._id
+          ? "Submitting..."
+          : "Submit Review"}
+      </button>
+    </div>
+  );
+})()}
                   </div>
                 </div>
               ))}
