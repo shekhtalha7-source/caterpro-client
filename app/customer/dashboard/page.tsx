@@ -259,14 +259,16 @@ useEffect(() => {
     setSubmittingReviewId(bookingId);
     setReviewError("");
 
-    await apiRequest("/reviews", {
-      method: "POST",
-      body: JSON.stringify({
-        bookingId,
-        rating,
-        comment,
-      }),
-    });
+    
+await apiRequest("/reviews", {
+  method: "POST",
+  body: {
+    bookingId,
+    rating,
+    comment,
+  },
+});
+
 
     // Mark this booking as reviewed
     setReviews((previous) => [...previous, { bookingId }]);
