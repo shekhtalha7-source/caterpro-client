@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import FeaturedPackages from "./components/shared/FeaturePackages";
+import CustomerReviews from "./components/shared/CustomerReviews";
 
 // Shared serif heading font
 const headingFont = Playfair_Display({
@@ -332,7 +333,7 @@ export default function HomePage() {
       ========================================= */}
 
       <FeaturedPackages />
-
+<CustomerReviews />
       {/* =========================================
           SECTION 1: HOW CATERPRO WORKS
       ========================================= */}
